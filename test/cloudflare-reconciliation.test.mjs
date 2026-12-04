@@ -211,7 +211,7 @@ test("the workflow separates build from credentials and serializes durable recon
   assert.match(workflow, /test "\$PREFLIGHT_OUTCOME" = success/u);
   const buildJob = workflow.slice(workflow.indexOf("  build:"), workflow.indexOf("  reconcile:"));
   assert.doesNotMatch(buildJob, /CLOUDFLARE/u);
-  assert.match(buildJob, /NODE_AUTH_TOKEN: \$\{\{ secrets\.NPM_READ_TOKEN \}\}/u);
+  assert.match(buildJob, /NODE_AUTH_TOKEN: \$\{\{ secrets\.SUPERBEE_NPM_READ_TOKEN \}\}/u);
   assert.equal((buildJob.match(/secrets\./gu) ?? []).length, 1);
   assert.doesNotMatch(workflow, /npx wrangler deploy(?:\s|$)/u);
 });

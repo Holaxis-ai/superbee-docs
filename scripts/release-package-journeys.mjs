@@ -73,8 +73,10 @@ export async function packageJourneys({ bin, facts }) {
     assert.deepEqual(kinds.kinds.map((kind) => kind.governs), ["Zulu", "Alpha", "Middle"]);
     assert.deepEqual(kinds.kinds.map((kind) => kind.order), [10, 20, undefined]);
     for (const args of [["login"], ["whoami"], ["logout"], ["checkout"], ["op"], ["publish"], ["export"], ["setup", "hosted"], ["sync"], ["hook"]]) run([...args, "--help"]);
-    assert.deepEqual(json(["op", "list", "--dir", local]).operations, []);
-    const refused = refusal(["op", "run", "documents.history.v1", "--dir", local], { expected: 2 });
+    // Local bundles can expose document operations; Inbox still requires a hosted session.
+    const hostedOnlyOperation = "inbox.list.v1";
+    assert.ok(!json(["op", "list", "--dir", local]).operations.some((op) => op.id === hostedOnlyOperation));
+    const refused = refusal(["op", "run", hostedOnlyOperation, "--dir", local], { expected: 2 });
     assert.equal(refused, "NOT_IMPLEMENTED");
     json(["checkout", "team.knowledge", "--host", "https://hosted.example", "--dir", hosted], { fixture: true });
     assert.equal(json(["doc", "read", "notes/alpha", "--dir", hosted], { fixture: true }).body, "Alpha body é.\n");

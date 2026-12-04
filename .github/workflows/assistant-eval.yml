@@ -46,7 +46,7 @@ jobs:
       - if: steps.key.outputs.present == 'true'
         run: npm ci
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_READ_TOKEN }}
+          NODE_AUTH_TOKEN: ${{ secrets.SUPERBEE_NPM_READ_TOKEN }}
       - name: Restore public content from a verified main production export
         if: steps.key.outputs.present == 'true'
         env:

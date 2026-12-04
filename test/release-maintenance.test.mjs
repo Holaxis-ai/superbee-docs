@@ -22,7 +22,7 @@ test("release freshness installs locked dependencies with registry credentials b
     "the package-backed conductor requires an earlier locked dependency installation");
   assert.match(workflow, /if: always\(\)[\s\S]+include-hidden-files: true/u);
   assert.match(steps[setup], /registry-url: "https:\/\/registry\.npmjs\.org"/u);
-  assert.match(steps[install], /NODE_AUTH_TOKEN: \$\{\{ secrets\.NPM_READ_TOKEN \}\}/u);
+  assert.match(steps[install], /NODE_AUTH_TOKEN: \$\{\{ secrets\.SUPERBEE_NPM_READ_TOKEN \}\}/u);
   assert.doesNotMatch(steps[install], /\n\s+if:/u, "dependency installation must also run when documentation is current");
 });
 
