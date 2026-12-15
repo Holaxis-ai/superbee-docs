@@ -65,7 +65,7 @@
     "@superbee/portal-webmcp": "0.3.2",
     "@superbee/recipe-studio": "0.1.6",
     "superbee": "0.4.11",
-    "superbee-writer": "npm:superbee@0.4.4-pre.17"
+    "superbee-writer": "npm:superbee@0.4.11"
   },
   "devDependencies": {
     "wrangler": "4.127.1"

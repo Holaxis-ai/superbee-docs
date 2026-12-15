@@ -154,7 +154,7 @@ test("release update is idempotent, advances stable identities, and preserves im
     assert.deepEqual(resumed.changed, ["releases/current"]);
     await invoke(root, "check");
 
-    await sb(root, ["doc", "update", "documentation-systems/main", "--version_label", "Latest", "--strict"]);
+    await sb(root, ["doc", "update", "documentation-systems/main", "--version_label", "Latest"]);
     await assert.rejects(invoke(root, "check"), /versionLabel must equal v1\.2\.4 from releases\/current/);
     const repaired = JSON.parse((await invoke(root, "update", ["--manifest", nextManifest])).stdout);
     assert.deepEqual(repaired.changed, []);
