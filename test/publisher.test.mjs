@@ -62,6 +62,7 @@ test("the private publisher scopes installation authority, dispatches only main,
     head_branch: "main", event: "workflow_dispatch", status: "completed", conclusion: "success", run_attempt: 2 };
   const jobs = [{ name: "Reconcile Docs revision 24", conclusion: "success" }];
   const calls = [];
+  let deleted = false;
   const client = await github(env, async (url, init) => {
     assert.equal(init.redirect, "manual");
     const path = new URL(url).pathname;
@@ -75,7 +76,7 @@ test("the private publisher scopes installation authority, dispatches only main,
       case "/repos/Holaxis-ai/superbee-docs/actions/workflows/verify-production.yml/dispatches":
         assert.deepEqual(JSON.parse(init.body), { ref: "main", inputs: { publisher_request: "pilot", prepare_only: false } });
         return Response.json({ workflow_run_id: 3 });
-      case "/repos/Holaxis-ai/superbee-docs/actions/runs/3": return Response.json(run);
+      case "/repos/Holaxis-ai/superbee-docs/actions/runs/3": return deleted ? new Response(null, { status: 404 }) : Response.json(run);
       case "/repos/Holaxis-ai/superbee-docs/actions/runs/3/attempts/2/jobs": return Response.json({ jobs });
       default: assert.fail(path);
     }
@@ -86,6 +87,11 @@ test("the private publisher scopes installation authority, dispatches only main,
   assert.equal(await client.result(3, false), "failed");
   run.head_branch = "untrusted";
   await assert.rejects(client.result(3, false));
+  deleted = true;
+  const state = { ...initial(), target: 24, run: { id: 3, target: 24, prepare: false } };
+  await assert.rejects(advance(state, false, client, 10), /No publication proof/);
+  assert.equal(state.run, undefined);
+  assert.equal(state.published, 5);
   assert.equal(calls.filter(path => path.endsWith("/dispatches")).length, 1);
 });
 

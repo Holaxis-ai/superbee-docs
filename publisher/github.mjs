@@ -20,6 +20,7 @@ export async function github(env, send = fetch) {
         "Content-Type": "application/json" },
       body: body ? JSON.stringify(body) : undefined,
     });
+    if ([404, 410].includes(response.status) && path.startsWith(repo + "/actions/runs/")) return null;
     if (!response.ok) throw new Error("GitHub request refused");
     return response.json();
   }
@@ -42,13 +43,15 @@ export async function github(env, send = fetch) {
     },
     async result(id, prepare) {
       const run = await call("runs/" + id);
+      if (!run) return "failed";
       if (run.id !== id || run.repository?.id !== Number(repositoryId) || run.head_repository?.id !== Number(repositoryId)
         || run.path !== ".github/workflows/" + workflow || run.head_branch !== "main" || run.event !== "workflow_dispatch")
         throw new Error("Unexpected workflow");
       if (run.status !== "completed") return "running";
       if (run.conclusion !== "success") return "failed";
-      const { jobs } = await call("runs/" + id + "/attempts/" + run.run_attempt + "/jobs");
-      const passed = jobs.filter(job => job.conclusion === "success");
+      const attempt = await call("runs/" + id + "/attempts/" + run.run_attempt + "/jobs");
+      if (!attempt) return "failed";
+      const passed = attempt.jobs.filter(job => job.conclusion === "success");
       if (prepare) return passed.some(job => job.name === "acquire / hosted workload") ? "prepared" : "failed";
       const proofs = passed.map(job => /^Reconcile Docs revision (\d+)$/.exec(job.name)).filter(Boolean);
       const revision = Number(proofs[0]?.[1]);

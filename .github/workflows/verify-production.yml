@@ -22,6 +22,8 @@ permissions:
 
 concurrency:
   group: ${{ inputs.prepare_only && 'superbee-docs-prepare' || 'superbee-docs-cloudflare-production' }}
+  # A wake must never replace an editor's pending release or preparation.
+  queue: max
   cancel-in-progress: false
 
 # The fixed environment-bound workload leaf acquires access for export and Ask source.
