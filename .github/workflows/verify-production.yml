@@ -1,4 +1,5 @@
 name: Reconcile and verify production documentation
+run-name: ${{ inputs.prepare_only && 'Prepare Hosted content for Docs checks' || 'Reconcile and verify production documentation' }}
 
 on:
   push:
@@ -6,12 +7,17 @@ on:
   schedule:
     - cron: "17 9 * * *"
   workflow_dispatch:
+    inputs:
+      prepare_only:
+        description: Export Hosted content for PR checks without deploying or updating Ask
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: superbee-docs-cloudflare-production
+  group: ${{ inputs.prepare_only && 'superbee-docs-prepare' || 'superbee-docs-cloudflare-production' }}
   cancel-in-progress: false
 
 # The fixed environment-bound workload leaf acquires access for export and Ask source.
@@ -38,14 +44,17 @@ jobs:
     uses: ./.github/workflows/hosted-workload.yml
     with:
       mode: export
+      prepare_only: ${{ inputs.prepare_only || false }}
     secrets:
       NPM_READ_TOKEN: ${{ secrets.SUPERBEE_NPM_READ_TOKEN }}
 
   build:
     needs: acquire
+    outputs:
+      revision: ${{ steps.restore.outputs.revision }}
     if: >-
       ${{ !cancelled() && github.ref == 'refs/heads/main'
-      && github.event_name != 'push' && needs.acquire.result == 'success' }}
+      && !inputs.prepare_only && github.event_name != 'push' && needs.acquire.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -66,9 +75,13 @@ jobs:
           name: superbee-docs-hosted-content-${{ github.run_id }}
           path: ${{ runner.temp }}/hosted
       - name: Make .superbee exactly the hosted content
+        id: restore
         env:
-          TREE_DIGEST: ${{ needs.acquire.outputs.tree_digest }}
-        run: node scripts/hosted-content.mjs materialize --from "$RUNNER_TEMP/hosted/export" --tree-digest "$TREE_DIGEST"
+          RECEIPT_SHA256: ${{ needs.acquire.outputs.receipt_sha256 }}
+        run: |
+          set -euo pipefail
+          node scripts/hosted-content.mjs restore "$RUNNER_TEMP/hosted" "$RECEIPT_SHA256" |
+            jq -er '"revision=\(.revision)"' >> "$GITHUB_OUTPUT"
       - name: Build the exact immutable Portal artifact
         run: npm run repository-history:ensure && npm run portal:build
       - name: Prove Cloudflare can stage the completed deployment offline
@@ -127,6 +140,7 @@ jobs:
         continue-on-error: true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CONTENT_REVISION: ${{ needs.build.outputs.revision }}
           # Scheduled runs only compare live production with the exact artifact; publishing is a dispatch or a merge.
           RECONCILIATION_MODE: ${{ github.event_name == 'schedule' && 'probe' || 'deploy' }}
         run: >-
@@ -134,6 +148,8 @@ jobs:
           --mode "$RECONCILIATION_MODE"
           --repository "$GITHUB_REPOSITORY"
           --desired-commit "$GITHUB_SHA"
+          --content-revision "$CONTENT_REVISION"
+          --inputs release-inputs.json
           --observed-commit "${{ steps.desired.outputs.commit }}"
           --receipt cloudflare-reconciliation-receipt.json
       - name: Verify Docs-specific production behavior
@@ -152,6 +168,7 @@ jobs:
         with:
           name: superbee-docs-production-${{ github.sha }}-${{ github.run_attempt }}
           path: |
+            release-inputs.json
             deployment-preflight-receipt.json
             cloudflare-reconciliation-receipt.json
             production-verification-receipt.json

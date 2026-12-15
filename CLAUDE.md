@@ -49,8 +49,9 @@ bundle, never into a hosted writer checkout.
   The snapshot is the last verified production content revision, not necessarily the latest edit.
   `check.yml` passes `--mode acquired`: the newest main run whose acquire job verified its export,
   even when that run's build failed waiting on a Git change under review.
-  Wait for the entire production run to finish before opening a PR that needs its export.
-  Run the production workflow on main to verify and publish newer hosted edits.
+  For paired edits, run `npm run content:prepare` after syncing and wait for the preparation
+  run to finish before opening the PR. The main workload exports only. PR checks can read
+  prepared content, while published readers continue to use verified production exports.
 - Production's acquire and ask-source jobs call one fixed environment-bound reusable workload leaf.
   Both request the same complete Docs Read + Site intent through the public temporary
   `superbee@0.4.4-pre.13` CLI, with lifecycle scripts disabled and pinned package/binary digests.
@@ -97,11 +98,12 @@ bundle, never into a hosted writer checkout.
   4. Publish diagrams with `npm run diagram:build`; each promote delivers at once.
   5. `npm run content:sync` once per edit batch. Sync sends exact bytes, keeps hosted MIME types,
      and refuses a stale write with a version conflict that preserves your local bytes.
-  6. Publish once the whole batch is synced and `npm run content:run -- npm run check` passes:
-     `gh workflow run verify-production.yml -R Holaxis-ai/superbee-docs --ref main`. Synced edits are
-     not live until a dispatch or a merge to `main` deploys them; the daily schedule only probes.
-     During a multi-page change, hold docs-repo merges to `main` until the batch is ready, because a
-     merge redispatches production with whatever is hosted.
+  6. Run `npm run content:run -- npm run check`. If Git files (such as diagram receipts)
+     must land with the edits, use `npm run content:prepare`, wait for success and open the PR.
+     Merging deploys from a fresh export. For content alone, publish with
+     `gh workflow run verify-production.yml -R Holaxis-ai/superbee-docs --ref main`.
+     Hold other Docs merges during a batch. Every merge publishes the current Hosted content.
+     Preparation does not freeze it. The daily schedule only probes.
   Do not run `content:snapshot` or `acquire` on a writer checkout.
   Read acquisition refuses any checkout marker, so it cannot overwrite unsent edits.
 - Every content-writing script (`content:run`, `docs:release*` writers, `cli-reference:build`,
