@@ -5,11 +5,12 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import test from "node:test";
+import { pinnedBin } from "../scripts/content-writer.mjs";
 
 const run = promisify(execFile);
 const script = path.resolve("scripts/release-docs.mjs");
 // Exercise the CLI that actually writes release records, independent of the version being documented.
-const superbee = path.resolve("node_modules/superbee-writer/dist/superbee.mjs");
+const superbee = pinnedBin(process.cwd());
 const recipe = path.resolve("node_modules/@superbee/recipe-studio/recipes/codebase-documentation/v0");
 
 async function sb(root, args) {
