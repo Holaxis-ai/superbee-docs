@@ -11,7 +11,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const sourceRoot = resolve(root, ".deps/source");
 const pin = {
   repository: "https://github.com/Holaxis-ai/superbee.git",
-  commit: "28e54a762cc7291e59069bc0ea49a1020f7c6808",
+  commit: "cfab115b26aa2d83d1866983f96fca97557cb7e6",
 };
 
 await ensureCompleteRepositoryHistory(root);
