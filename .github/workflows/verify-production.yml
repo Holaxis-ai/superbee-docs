@@ -1,5 +1,5 @@
 name: Reconcile and verify production documentation
-run-name: ${{ inputs.prepare_only && 'Prepare Hosted content for Docs checks' || 'Reconcile and verify production documentation' }}
+run-name: ${{ inputs.publisher_request && format('Docs publication {0}', inputs.publisher_request) || inputs.prepare_only && 'Prepare Hosted content for Docs checks' || 'Reconcile and verify production documentation' }}
 
 on:
   push:
@@ -8,6 +8,10 @@ on:
     - cron: "17 9 * * *"
   workflow_dispatch:
     inputs:
+      publisher_request:
+        description: Private publisher request ID (leave blank for manual runs)
+        type: string
+        default: ''
       prepare_only:
         description: Export Hosted content for PR checks without deploying or updating Ask
         type: boolean
@@ -37,7 +41,9 @@ jobs:
         run: gh workflow run verify-production.yml --repo "$GITHUB_REPOSITORY" --ref main
 
   acquire:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'push'
+    if: >-
+      ${{ github.ref == 'refs/heads/main' && github.event_name != 'push'
+      && (!inputs.publisher_request || inputs.prepare_only || vars.DOCS_AUTO_PUBLISH == 'true') }}
     permissions:
       contents: read
       id-token: write
@@ -96,6 +102,8 @@ jobs:
           retention-days: 1
 
   reconcile:
+    # The private publisher checks this verified export position after the whole run succeeds.
+    name: Reconcile Docs revision ${{ needs.build.outputs.revision }}
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.build.result == 'success' }}
     needs: build
     runs-on: ubuntu-latest

@@ -208,6 +208,7 @@ test("one fixed environment-bound leaf acquires the complete Read and Site profi
     assert.match(jobs[id], /id-token: write/u);
     assert.doesNotMatch(jobs[id], /runs-on:|steps:|DOCS_HOSTED_APP_ID/u);
   }
+  assert.match(jobs.acquire, /!inputs\.publisher_request \|\| inputs\.prepare_only \|\| vars\.DOCS_AUTO_PUBLISH == 'true'/u);
   assert.match(jobs.build, /!inputs\.prepare_only/u);
   assert.match(jobs.reconcile, /needs\.build\.result == 'success'/u);
   assert.match(jobs.acquire, /github\.event_name != 'push'/u);
