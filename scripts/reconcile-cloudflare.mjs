@@ -13,6 +13,9 @@ import {
   inspectCloudflareDesiredState,
   reconcileCloudflarePortal,
 } from "@superbee/portal-cloudflare/reconcile";
+import { assertContentRevisionV1 } from "@superbee/portal";
+import { hostedContentRevisionV1 } from "@superbee/portal/release/v1";
+import { HOSTED_CONTENT } from "./hosted-config.mjs";
 import { HOSTED_ASK_EFFECTIVE_OBSERVATION } from "./hosted-ask-config.mjs";
 
 export const DOCUMENTATION_CLOUDFLARE_TARGET_V1 = Object.freeze({
@@ -41,7 +44,7 @@ function assertCommit(value, field) {
   return value.toLowerCase();
 }
 
-export async function documentationReconciliationProvenanceV1({ repository, commit, root = "." }) {
+export async function documentationReconciliationProvenanceV1({ repository, commit, revision, root = "." }) {
   if (typeof repository !== "string" || !/^[^/\s]+\/[^/\s]+$/u.test(repository)) {
     throw new Error("source repository must be an owner/repository identity");
   }
@@ -54,8 +57,15 @@ export async function documentationReconciliationProvenanceV1({ repository, comm
     }
     return `${name}@${value}`;
   };
+  // Offline inspection can run from a local reader without a Hosted receipt.
+  const content = revision === undefined ? undefined : hostedContentRevisionV1({
+    origin: HOSTED_CONTENT.gateway,
+    workspace: HOSTED_CONTENT.workspace,
+    bundle: HOSTED_CONTENT.bundleId,
+  }, revision);
+  if (content) assertContentRevisionV1(content);
   return Object.freeze({
-    source: Object.freeze({ repository, commit: desired, bundlePath: ".superbee" }),
+    ...(content && { content: Object.freeze(content) }),
     site: Object.freeze({ repository, commit: desired, configPath: "portal.config.json" }),
     toolchain: Object.freeze({
       superbee: version("superbee"),
@@ -99,6 +109,8 @@ export async function reconcileDocumentationCloudflareV1({
   repository,
   desiredCommit,
   observedCommit,
+  revision,
+  inputsPath,
   receiptPath,
   cwd = ".",
   reconcile = reconcileCloudflarePortal,
@@ -107,9 +119,11 @@ export async function reconcileDocumentationCloudflareV1({
   if (!["plan", "deploy", "probe"].includes(mode)) throw new Error("mode must be plan, deploy, or probe");
   const commit = assertCommit(desiredCommit, "desired commit");
   const observed = mode === "deploy" ? assertCommit(observedCommit, "observed desired commit") : null;
-  const provenance = await documentationReconciliationProvenanceV1({ repository, commit, root: cwd });
+  if (revision === undefined) throw new Error("a verified Hosted content revision is required");
+  const provenance = await documentationReconciliationProvenanceV1({ repository, commit, revision, root: cwd });
   const target = Object.freeze({ ...DOCUMENTATION_CLOUDFLARE_TARGET_V1, cwd: path.resolve(cwd) });
   try {
+    if (inputsPath) await writeReconciliationReceiptV1(provenance, path.resolve(cwd, inputsPath));
     if (observed !== null && observed !== commit) {
       throw new Error(`desired commit changed before activation: expected ${commit}, observed ${observed}`);
     }
@@ -157,11 +171,13 @@ function options(argv) {
     else if (flag === "--repository" && value) parsed.repository = value;
     else if (flag === "--desired-commit" && value) parsed.desiredCommit = value;
     else if (flag === "--observed-commit" && value) parsed.observedCommit = value;
+    else if (flag === "--content-revision" && /^(0|[1-9][0-9]*)$/u.test(value)) parsed.revision = Number(value);
+    else if (flag === "--inputs" && value) parsed.inputsPath = value;
     else if (flag === "--receipt" && value) parsed.receiptPath = value;
     else throw new Error([
       "usage: node scripts/reconcile-cloudflare.mjs --mode <plan|deploy|probe>",
       "[--repository <owner/repository>] [--desired-commit <commit>]",
-      "[--observed-commit <commit>] [--receipt <path>]",
+      "--content-revision <revision> [--inputs <path>] [--observed-commit <commit>] [--receipt <path>]",
     ].join(" "));
   }
   return parsed;

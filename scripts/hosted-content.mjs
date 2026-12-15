@@ -25,27 +25,12 @@ import {
 } from "@superbee/core/hosted-client";
 import { EXPORT_WINDOW_MS, ExportArchiveError, HostedExportError } from "@superbee/core/hosted-client/node";
 import { siteHostedExportOwnersV1 } from "@superbee/portal/release/v1";
-import { GATEWAY } from "./hosted-config.mjs";
+import { HOSTED_CONTENT } from "./hosted-config.mjs";
+export { HOSTED_CONTENT };
 import { randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-
-export const HOSTED_CONTENT = Object.freeze({
-  /** The hosted bundle, qualified by its workspace (one reference for a person and a workload). */
-  bundle: "holaxis-sites/superbee-docs",
-  workspace: "holaxis-sites",
-  bundleId: "superbee-docs",
-  /**
-   * The production gateway: a person's session targets it, and it is the only origin a workload
-   * bearer is ever sent to. Never read from the environment; SUPERBEE_HOST must name this same one.
-   */
-  gateway: GATEWAY,
-  /** The hosted sync route family on the gateway. */
-  syncPrefix: "/sync/v1",
-  /** Reserved top-level content paths: assistant policy is Git-owned, never hosted. */
-  configPaths: Object.freeze(["assistant"]),
-});
 
 export const RECEIPT_SCHEMA = "https://getsuperbee.com/schemas/superbee-docs/hosted-content-receipt/v1";
 export const BASELINE_SCHEMA = "https://getsuperbee.com/schemas/superbee-docs/freshness-baseline/v1";
@@ -455,7 +440,8 @@ const SNAPSHOT_ACQUIRE_JOBS = new Set(["acquire", "acquire / hosted workload"]);
 
 /**
  * `published` (the default) takes the export of a production run that succeeded end to end: the
- * content the site serves. `acquired` takes the newest export whose acquire job succeeded, even if a
+ * content the site serves. Only `acquired` accepts a successful prepare-only dispatch.
+ * It also takes the newest regular export whose acquire job succeeded, even if a
  * later job failed: the acquire job verified those bytes against the host's digest manifest, and a
  * build that waits on a Git change in the same pull request must not hide them from that PR's CI.
  */
@@ -483,20 +469,27 @@ export async function selectSnapshot({ api, isMainAncestor, now = Date.now(), mo
         || !Number.isFinite(Date.parse(acquire.started_at)) || !Number.isFinite(Date.parse(acquire.completed_at))) continue;
     }
     const artifacts = await api(`repos/${SNAPSHOT_REPOSITORY}/actions/runs/${run.id}/artifacts?per_page=100`);
-    const name = `superbee-docs-hosted-content-${run.id}`;
+    const names = [`superbee-docs-hosted-content-${run.id}`];
+    if (mode === "acquired" && run.event === "workflow_dispatch" && run.conclusion === "success") {
+      names.push(`superbee-docs-prepared-content-${run.id}`);
+    }
     // Any job in the run may upload this name; in acquired mode only the acquire job's upload counts.
-    const matches = (artifacts.artifacts ?? []).filter((a) => a.name === name && !a.expired
+    const matches = (artifacts.artifacts ?? []).filter((a) => names.includes(a.name) && !a.expired
       && Date.parse(a.expires_at) > now && Number.isSafeInteger(a.id)
       && (!acquire || (Date.parse(a.created_at) >= Date.parse(acquire.started_at)
         && Date.parse(a.created_at) <= Date.parse(acquire.completed_at))));
-    if (matches.length === 1) return { mode, runId: run.id, sourceCommit: run.head_sha, artifactId: matches[0].id, name };
+    if (matches.length === 1) return { mode, runId: run.id, sourceCommit: run.head_sha, artifactId: matches[0].id, name: matches[0].name };
   }
-  fail(`no retained ${mode === "published" ? "verified" : "acquire-verified"} main hosted-content export; dispatch verify-production.yml on main, then retry`);
+  fail(`no retained ${mode === "published" ? "verified" : "acquire-verified"} main hosted-content export; ${mode === "acquired" ? "run npm run content:prepare" : "dispatch verify-production.yml on main"}, then retry`);
 }
 
 /** Check both the receipt identity and every exported byte before changing the local reader tree. */
-export async function materializeSnapshot({ directory, bundleDir = BUNDLE_PATH }) {
-  const receipt = JSON.parse(await readFile(path.join(directory, "receipt.json"), "utf8"));
+export async function materializeSnapshot({ directory, bundleDir = BUNDLE_PATH, expectedReceiptSha256 }) {
+  const bytesOfReceipt = await readFile(path.join(directory, "receipt.json"));
+  if (expectedReceiptSha256 !== undefined && createHash("sha256").update(bytesOfReceipt).digest("hex") !== expectedReceiptSha256) {
+    fail("snapshot receipt differs from the verified export");
+  }
+  const receipt = JSON.parse(bytesOfReceipt.toString("utf8"));
   if (receipt.schema !== RECEIPT_SCHEMA || receipt.bundle !== HOSTED_CONTENT.bundle
     || receipt.host !== HOSTED_CONTENT.gateway || !TREE_DIGEST.test(receipt.treeDigest ?? "")
     || !Number.isSafeInteger(receipt.revision) || receipt.revision < 0
@@ -541,6 +534,11 @@ function option(args, name) {
 
 export async function main(argv, { env = process.env, log = (line) => process.stdout.write(`${line}\n`) } = {}) {
   const [command, ...args] = argv;
+  if (command === "restore") {
+    if (args.length !== 2 || !args[0] || !args[1]) fail("restore needs a snapshot directory and its receipt SHA-256");
+    log(JSON.stringify(await materializeSnapshot({ directory: args[0], expectedReceiptSha256: args[1] })));
+    return 0;
+  }
   if (command === "snapshot") {
     const known = args.length === 0 || (args.length === 2 && args[0] === "--mode");
     if (!known || (args[0] === "--mode" && !SNAPSHOT_MODES.includes(args[1]))) {
@@ -612,7 +610,7 @@ export async function main(argv, { env = process.env, log = (line) => process.st
     log(`${BASELINE_FILE}: ${value.documents.length} documents`);
     return 0;
   }
-  fail("usage: hosted-content.mjs snapshot [--mode published|acquired] | export --to <dir> [--receipt <file>] | materialize --from <dir> [--tree-digest <d>] | acquire | compare [--from <dir>] | baseline [--check]");
+  fail("usage: hosted-content.mjs restore <dir> <receipt-sha256> | snapshot [--mode published|acquired] | export --to <dir> [--receipt <file>] | materialize --from <dir> [--tree-digest <d>] | acquire | compare [--from <dir>] | baseline [--check]");
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

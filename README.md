@@ -79,9 +79,12 @@ npm run check
 
 `content:snapshot` needs read-only GitHub Actions access through `gh auth login` locally; CI supplies
 its read token. It reuses the last successful main production export without hosted credentials.
-`check.yml` reads the newest export whose acquire job succeeded instead, so a pull request that
-changes Git and content together can go green before production can build it; reproduce that
-locally with `npm run content:snapshot -- --mode acquired`.
+For a change that spans Hosted content and Git (such as a diagram and its receipt), sync the
+content, run `npm run content:prepare` and wait for the GitHub run to succeed before opening the PR.
+This exports on trusted `main` without deploying or updating Ask. PR checks use the newest
+verified export, including prepared content. Reproduce them locally with
+`npm run content:snapshot -- --mode acquired`. A merge exports again, so keep the batch together
+and repeat preparation and checks if the content changes.
 Content is not tracked in Git; to write it, use a hosted checkout as described in `CLAUDE.md`.
 
 `npm ci` installs the exact Portal and Superbee packages recorded by the lockfile. The source sync
@@ -308,8 +311,9 @@ read access, and live robots bytes against the built artifact. It emits sanitize
 blocks activation on missing access, account/domain mismatch, incomplete API evidence, or robots
 drift. This is a read-only probe and does not prove write permission. The workflow saves its receipt
 even on failure. The reconciliation step calls the package's public
-reconciler through `scripts/reconcile-cloudflare.mjs` with an immutable source, site, and toolchain
-provenance tuple. The reconciler inspects provider generation, stages and digests the complete
+reconciler through `scripts/reconcile-cloudflare.mjs`. The build checks the acquisition receipt
+hash and validates the exported tree against that receipt. The workflow records Portal's Hosted
+bundle revision, Git site commit and pinned tools in `release-inputs.json` with the receipts. The reconciler inspects provider generation, stages and digests the complete
 activation unit, activates with strict generation protection, then externally verifies the live
 effect. If a new activation fails verification and the prior generation was verified, the package
 rolls back and verifies recovery. The workflow concurrency group never cancels an in-flight run, so
@@ -321,7 +325,7 @@ the reconciliation receipt and the Docs verification receipt for 30 days, includ
 preflight failures and verified rollback outcomes. Its daily scheduled run uses probe mode and does
 not mutate production, so deployment drift is detected against the current exact artifact. Hosted
 edits that are synced but not yet published also make the scheduled probe fail; publish them by
-dispatching the workflow on `main`. Only a dispatch, including the redispatch after a push to
+dispatching the workflow on `main`. Only a publishing dispatch, including the redispatch after a push to
 `main`, deploys. Retained exports expire after 30 days; if hosted edits stay unpublished
 that long with no dispatch or merge, readers that need a published export fail until production
 runs again.

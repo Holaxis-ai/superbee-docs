@@ -31,9 +31,9 @@ async function fixture() {
 test("Docs binds the exact artifact, host assembly, target, and immutable provenance", async () => {
   const root = await fixture();
   try {
-    const provenance = await documentationReconciliationProvenanceV1({ repository: REPOSITORY, commit: COMMIT, root });
+    const provenance = await documentationReconciliationProvenanceV1({ repository: REPOSITORY, commit: COMMIT, revision: 514, root });
     assert.deepEqual(provenance, {
-      source: { repository: REPOSITORY, commit: COMMIT, bundlePath: ".superbee" },
+      content: { kind: "hosted", origin: "https://mcp.getsuperbee.com", bundle: "holaxis-sites/superbee-docs", revision: 514 },
       site: { repository: REPOSITORY, commit: COMMIT, configPath: "portal.config.json" },
       toolchain: {
         superbee: "superbee@0.1.4",
@@ -63,9 +63,11 @@ test("successful reconciliation persists the package receipt and exact activatio
   try {
     const actual = await reconcileDocumentationCloudflareV1({
       mode: "deploy",
+      revision: 514,
       repository: REPOSITORY,
       desiredCommit: COMMIT,
       observedCommit: COMMIT,
+      inputsPath: "receipts/inputs.json",
       receiptPath: "receipts/cloudflare.json",
       cwd: root,
       reconcile: async (options) => {
@@ -74,6 +76,8 @@ test("successful reconciliation persists the package receipt and exact activatio
       },
     });
     assert.equal(actual, receipt);
+    assert.equal(observed.provenance.content.revision, 514);
+    assert.deepEqual(JSON.parse(await readFile(path.join(root, "receipts/inputs.json"), "utf8")), observed.provenance);
     assert.equal(observed.mode, "deploy");
     assert.equal(observed.target.artifactDirectory, "dist");
     assert.equal(observed.target.staticAssetsDirectory, "deploy");
@@ -104,7 +108,8 @@ test("offline desired-state inspection verifies the same complete activation tar
     assert.equal(desired.effect, `sha256:${"f".repeat(64)}`);
     assert.equal(observed.target.artifactDirectory, "dist");
     assert.equal(observed.target.staticAssetsDirectory, "deploy");
-    assert.equal(observed.options.provenance.source.commit, COMMIT);
+    assert.equal(observed.options.provenance.site.commit, COMMIT);
+    assert.equal(observed.options.provenance.content, undefined);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -121,6 +126,7 @@ test("post-activation recovery receipts and bounded preflight failures are alway
     };
     await assert.rejects(() => reconcileDocumentationCloudflareV1({
       mode: "deploy",
+      revision: 514,
       repository: REPOSITORY,
       desiredCommit: COMMIT,
       observedCommit: COMMIT,
@@ -136,6 +142,7 @@ test("post-activation recovery receipts and bounded preflight failures are alway
 
     await assert.rejects(() => reconcileDocumentationCloudflareV1({
       mode: "probe",
+      revision: 0,
       repository: REPOSITORY,
       desiredCommit: COMMIT,
       receiptPath: "receipts/preflight.json",
@@ -164,6 +171,7 @@ test("deploy refuses stale desired-state identity before the package can mutate"
   try {
     await assert.rejects(() => reconcileDocumentationCloudflareV1({
       mode: "deploy",
+      revision: 514,
       repository: REPOSITORY,
       desiredCommit: COMMIT,
       observedCommit: "b".repeat(40),
@@ -214,4 +222,13 @@ test("the workflow separates build from credentials and serializes durable recon
   assert.match(buildJob, /NODE_AUTH_TOKEN: \$\{\{ secrets\.SUPERBEE_NPM_READ_TOKEN \}\}/u);
   assert.equal((buildJob.match(/secrets\./gu) ?? []).length, 1);
   assert.doesNotMatch(workflow, /npx wrangler deploy(?:\s|$)/u);
+});
+
+test("a missing or invalid Hosted revision cannot reach the provider", async () => {
+  for (const revision of [undefined, null, "", -1, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+    await assert.rejects(reconcileDocumentationCloudflareV1({
+      mode: "deploy", repository: REPOSITORY, desiredCommit: COMMIT, observedCommit: COMMIT,
+      revision, reconcile: () => assert.fail("unexpected provider call"),
+    }), /revision/i);
+  }
 });

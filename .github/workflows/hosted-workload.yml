@@ -6,12 +6,15 @@ on:
       mode:
         type: string
         required: true
+      prepare_only:
+        type: boolean
+        default: false
     secrets:
       NPM_READ_TOKEN:
         required: false
     outputs:
-      tree_digest:
-        value: ${{ jobs.workload.outputs.tree_digest }}
+      receipt_sha256:
+        value: ${{ jobs.workload.outputs.receipt_sha256 }}
 
 permissions:
   contents: read
@@ -27,7 +30,7 @@ jobs:
       contents: read
       id-token: write
     outputs:
-      tree_digest: ${{ steps.export.outputs.tree_digest }}
+      receipt_sha256: ${{ steps.export.outputs.receipt_sha256 }}
     steps:
       - name: Require the fixed caller and finite operation before acquiring access
         env:
@@ -82,14 +85,14 @@ jobs:
           "$DOCS_WORKLOAD_CLI" workload exec --request-file config/hosted-workload-request.json \
             --url https://holaxis-sites.getsuperbee.com --workspace holaxis-sites --host https://mcp.getsuperbee.com -- \
             node scripts/hosted-content.mjs export --to "$RUNNER_TEMP/hosted/export" --receipt "$RUNNER_TEMP/hosted/receipt.json"
-          echo "tree_digest=$(jq -r .treeDigest "$RUNNER_TEMP/hosted/receipt.json")" >> "$GITHUB_OUTPUT"
+          echo "receipt_sha256=$(sha256sum "$RUNNER_TEMP/hosted/receipt.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           jq -r '"## Hosted content\n- bundle: `\(.bundle)`\n- revision: \(.revision), exported \(.exportedAt)\n- \(.documents) documents, \(.blobs) other files\n- tree: `\(.treeDigest)`"' \
             "$RUNNER_TEMP/hosted/receipt.json" >> "$GITHUB_STEP_SUMMARY"
       - name: Hand the verified export to the build
         if: inputs.mode == 'export'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: superbee-docs-hosted-content-${{ github.run_id }}
+          name: superbee-docs-${{ inputs.prepare_only && 'prepared' || 'hosted' }}-content-${{ github.run_id }}
           path: ${{ runner.temp }}/hosted
           if-no-files-found: error
           overwrite: true

@@ -208,6 +208,8 @@ test("one fixed environment-bound leaf acquires the complete Read and Site profi
     assert.match(jobs[id], /id-token: write/u);
     assert.doesNotMatch(jobs[id], /runs-on:|steps:|DOCS_HOSTED_APP_ID/u);
   }
+  assert.match(jobs.build, /!inputs\.prepare_only/u);
+  assert.match(jobs.reconcile, /needs\.build\.result == 'success'/u);
   assert.match(jobs.acquire, /github\.event_name != 'push'/u);
   assert.match(jobs["ask-source"], /vars\.DOCS_ASK_SOURCE_ENABLED == 'true'/u);
   assert.match(jobs["ask-source"], /github\.event_name == 'workflow_dispatch'/u);
@@ -549,7 +551,7 @@ test("CI snapshot selects only a retained export from a successful trusted main 
   for (const change of [{ event: "pull_request" }, { conclusion: "failure" }, { status: "in_progress" },
     { head_branch: "feature" }, { path: ".github/workflows/other.yml" }, { head_repository: { id: 99 } },
     { repository: { id: 99 } }]) await assert.rejects(select({ ...trustedRun, ...change }), /no retained verified main/);
-  for (const change of [{ expired: true }, { expires_at: "2000-01-01T00:00:00Z" }, { name: "other" }]) {
+  for (const change of [{ expired: true }, { expires_at: "2000-01-01T00:00:00Z" }, { name: "other" }, { name: "superbee-docs-prepared-content-42" }]) {
     await assert.rejects(select(trustedRun, { ...retainedArtifact, ...change }), /no retained verified main/);
   }
   await assert.rejects(select(trustedRun, retainedArtifact, false), /no retained verified main/);
@@ -578,6 +580,10 @@ test("CI snapshot in acquired mode selects the acquire job's export even when a 
   assert.deepEqual(await select({ endpoints }), { mode: "acquired", runId: 42, sourceCommit: "a".repeat(40), artifactId: 123, name: retainedArtifact.name });
   assert.equal(endpoints[0].includes("status=success"), false, "acquired mode must list failed runs");
   assert.ok(endpoints.some((endpoint) => endpoint.includes("/runs/42/jobs?filter=latest")), "acquired mode reads the latest attempt's jobs");
+  const prepared = { ...acquiredArtifact, name: "superbee-docs-prepared-content-42" };
+  assert.equal((await select({ runs: [trustedRun], artifact: prepared })).name, prepared.name);
+  await assert.rejects(select({ artifact: prepared }), /no retained/);
+  await assert.rejects(select({ runs: [{ ...trustedRun, event: "schedule" }], artifact: prepared }), /no retained/);
   assert.deepEqual((await select({ runs: [trustedRun] })).runId, 42, "a fully successful run qualifies too");
 
   const refused = /no retained acquire-verified main/;
@@ -640,7 +646,13 @@ test("snapshot receipt and complete content bytes are checked before replacing t
       assert.equal(await readFile(path.join(bundle, "index.md"), "utf8"), "keep");
     }
     await writeFile(path.join(root, "receipt.json"), JSON.stringify(receipt));
-    const placed = await materializeSnapshot({ directory: root, bundleDir: bundle });
+    const { createHash } = await import("node:crypto");
+    const expectedReceiptSha256 = createHash("sha256").update(JSON.stringify(receipt)).digest("hex");
+    await writeFile(path.join(root, "receipt.json"), JSON.stringify({ ...receipt, revision: 4 }));
+    await assert.rejects(materializeSnapshot({ directory: root, bundleDir: bundle, expectedReceiptSha256 }), /differs from the verified export/);
+    assert.equal(await readFile(path.join(bundle, "index.md"), "utf8"), "keep");
+    await writeFile(path.join(root, "receipt.json"), JSON.stringify(receipt));
+    const placed = await materializeSnapshot({ directory: root, bundleDir: bundle, expectedReceiptSha256 });
     assert.equal(placed.revision, 3);
     assert.deepEqual(await listFiles(bundle), ["guides/a.md", "index.md"]);
   } finally { for (const dir of [root, bundle]) await rm(dir, { recursive: true, force: true }); }
