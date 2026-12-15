@@ -447,11 +447,22 @@ const SNAPSHOT_ACQUIRE_JOBS = new Set(["acquire", "acquire / hosted workload"]);
  */
 export const SNAPSHOT_MODES = Object.freeze(["published", "acquired"]);
 
+// A page of successful preparations must not hide a retained production export.
+async function* mainRuns(api, mode) {
+  const filter = mode === "published" ? "&status=success" : "";
+  const runs = `repos/${SNAPSHOT_REPOSITORY}/actions/workflows/verify-production.yml/runs?branch=main${filter}`;
+  const size = 30;
+  for (let page = 1; ; page++) {
+    const listing = await api(`${runs}&per_page=${size}&page=${page}`);
+    const rows = listing.workflow_runs ?? [];
+    yield* rows;
+    if (rows.length < size || page * size >= listing.total_count) return;
+  }
+}
+
 export async function selectSnapshot({ api, isMainAncestor, now = Date.now(), mode = "published" }) {
   if (!SNAPSHOT_MODES.includes(mode)) fail(`snapshot mode must be one of ${SNAPSHOT_MODES.join(", ")}`);
-  const filter = mode === "published" ? "&status=success" : "";
-  const listing = await api(`repos/${SNAPSHOT_REPOSITORY}/actions/workflows/verify-production.yml/runs?branch=main${filter}&per_page=30`);
-  for (const run of listing.workflow_runs ?? []) {
+  for await (const run of mainRuns(api, mode)) {
     if (run.status !== "completed" || (mode === "published" && run.conclusion !== "success") || run.head_branch !== "main"
       || !["schedule", "workflow_dispatch"].includes(run.event) || run.path !== SNAPSHOT_WORKFLOW
       || run.repository?.id !== SNAPSHOT_REPOSITORY_ID || run.head_repository?.id !== SNAPSHOT_REPOSITORY_ID

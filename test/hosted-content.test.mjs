@@ -557,6 +557,22 @@ test("CI snapshot selects only a retained export from a successful trusted main 
   await assert.rejects(select(trustedRun, retainedArtifact, false), /no retained verified main/);
 });
 
+test("published readers find the deployed export behind a page of successful preparations", async () => {
+  const preparations = Array.from({ length: 30 }, (_, index) => ({ ...trustedRun, id: 72 - index }));
+  const result = await selectSnapshot({
+    isMainAncestor: async () => true,
+    api: async (endpoint) => {
+      const url = new URL(endpoint, "https://api.github.com/");
+      if (url.pathname.endsWith("/runs")) {
+        return { total_count: 31, workflow_runs: url.searchParams.get("page") === "2" ? [trustedRun] : preparations };
+      }
+      const run = url.pathname.split("/").at(-2);
+      return { artifacts: [run === "42" ? retainedArtifact : { ...retainedArtifact, name: `superbee-docs-prepared-content-${run}` }] };
+    },
+  });
+  assert.equal(result.runId, trustedRun.id);
+});
+
 const acquireJob = {
   name: "acquire", status: "completed", conclusion: "success", run_attempt: 1,
   started_at: "2026-10-21T18:03:28Z", completed_at: "2026-10-21T18:04:01Z",
