@@ -24,7 +24,7 @@ import {
   RemoteError,
 } from "@superbee/core/hosted-client";
 import { EXPORT_WINDOW_MS, ExportArchiveError, HostedExportError } from "@superbee/core/hosted-client/node";
-import { siteHostedExportOwnersV1 } from "@superbee/portal/release/v1";
+import { prepareHostedCheckoutV1, siteHostedExportOwnersV1 } from "@superbee/portal/release/v1";
 import { HOSTED_CONTENT } from "./hosted-config.mjs";
 export { HOSTED_CONTENT };
 import { randomBytes } from "node:crypto";
@@ -89,7 +89,7 @@ export function exportPath(env) {
  */
 export async function exportHosted({ to, env = process.env, run = spawnSync } = {}) {
   if (!to) fail("export needs --to <new folder>");
-  if (exportPath(env) === "library") return checkReceipt(await exportThroughLibrary({ to, env }));
+  if (exportPath(env) === "library") return exportThroughLibrary({ to, env });
   // A blank bearer is no bearer: the CLI sees the environment as if it were unset.
   const { SUPERBEE_ACCESS_TOKEN: blank, ...unset } = env;
   const receipt = exportThroughCli({ to, env: blank === undefined ? env : unset, run });
@@ -113,7 +113,7 @@ export function exportThroughCli({ to, env, run = spawnSync }) {
 
 /**
  * Use Portal's installed client and verifier together. Docs checks configuration paths and
- * receipt fields before placement. Rename directly so a concurrent non-empty folder survives.
+ * receipt fields before handing the verified export to Portal for placement.
  */
 async function exportThroughLibrary({ to, env }) {
   const token = env.SUPERBEE_ACCESS_TOKEN;
@@ -123,24 +123,15 @@ async function exportThroughLibrary({ to, env }) {
   }
   const target = path.resolve(to);
   const inside = path.relative(BUNDLE_PATH, target);
-  if (!inside.startsWith("..") && !path.isAbsolute(inside)) fail(`${to} is inside ${BUNDLE_PATH}; export to a folder outside the bundle`);
-  const existing = await lstat(target).catch(() => null);
-  if (existing && (!existing.isDirectory() || (await readdir(target)).length > 0)) fail(`${to} exists; export needs a new folder`);
+  if (inside !== ".." && !inside.startsWith(`..${path.sep}`) && !path.isAbsolute(inside)) fail(`${to} is inside ${BUNDLE_PATH}; export to a folder outside the bundle`);
   const owners = await siteHostedExportOwnersV1(ROOT);
-  let verified;
   try {
-    verified = await owners.download({
+    const install = await prepareHostedCheckoutV1(target, owners);
+    const verified = await owners.download({
       origin: HOSTED_CONTENT.gateway,
       workspace: HOSTED_CONTENT.workspace,
       bundle: HOSTED_CONTENT.bundleId,
     }, token);
-  } catch (error) {
-    // A new error carrying no `cause`, so nothing from the transport reaches a log unredacted.
-    fail(redact(libraryFailure(error), token));
-  }
-  // Everything from here names host-chosen paths (and a filesystem error names the whole path), so
-  // every failure is redacted, keeping the specific messages this function raises itself.
-  try {
     const receipt = checkReceipt({
       export: "created",
       bundle_id: verified.source.bundleId,
@@ -155,18 +146,12 @@ async function exportThroughLibrary({ to, env }) {
     });
     // The folder rule, applied to the verified entries so a refused export never creates `to`.
     checkExportPaths(verified.entries.map((entry) => entry.path));
-    const parent = path.dirname(target);
-    await mkdir(parent, { recursive: true });
-    const staged = await owners.materializeExport(verified, parent);
-    try {
-      await rename(staged, target);
-    } catch (error) {
-      await rm(staged, { recursive: true, force: true }).catch(() => {});
-      if (["ENOTEMPTY", "EEXIST", "ENOTDIR"].includes(error.code)) fail(`${to} is no longer empty; nothing was written`);
-      throw error;
-    }
+    await install(verified);
     return receipt;
   } catch (error) {
+    // Paths and transport errors may contain the bearer. Never propagate the original cause.
+    if (error?.details?.reason === "CHECKOUT_OCCUPIED") fail(redact(`${to} exists; export needs a new folder`, token));
+    if (error?.details?.reason === "CHECKOUT_CHANGED") fail(redact(`${to} is no longer empty; nothing was written`, token));
     fail(redact(error?.exit !== undefined ? error.message : libraryFailure(error), token));
   }
 }

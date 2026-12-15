@@ -476,8 +476,27 @@ test("the library path refuses each receipt invariant and the configuration and 
     t.mock.method(globalThis, "fetch", host.fetch);
     await assert.rejects(exportHosted({ to: full, env: WORKLOAD }), /exists; export needs a new folder/);
     await assert.rejects(exportHosted({ to: path.join(BUNDLE_PATH, "x"), env: WORKLOAD }), /is inside/);
+    await assert.rejects(exportHosted({ to: path.join(BUNDLE_PATH, "..notes"), env: WORKLOAD }), /is inside/);
     assert.deepEqual(host.requests, []);
   } finally { await rm(full, { recursive: true, force: true }); }
+});
+
+test("a file written while the workload downloads the export survives placement", async (t) => {
+  const parent = await folder({});
+  const to = path.join(parent, "export");
+  const file = path.join(to, "concurrent.md");
+  try {
+    await mkdir(to);
+    const host = exportHost(exportArchive(SITE));
+    t.mock.method(globalThis, "fetch", async (...args) => {
+      await writeFile(file, "keep");
+      return host.fetch(...args);
+    });
+    await assert.rejects(exportHosted({ to, env: WORKLOAD }), /no longer empty/);
+    assert.equal(await readFile(file, "utf8"), "keep");
+    assert.deepEqual(await listFiles(parent), ["export/concurrent.md"]);
+    assert.deepEqual(await readdir(parent), ["export"]);
+  } finally { await rm(parent, { recursive: true, force: true }); }
 });
 
 test("the library's typed failures become the existing user-facing failures, never with the bearer", async () => {
