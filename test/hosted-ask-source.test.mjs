@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { ASK_SOURCE_SITE, publishAskSource, readArtifact } from "../scripts/hosted-ask-source.mjs";
-import { GATEWAY } from "../scripts/hosted-workload-token.mjs";
+import { GATEWAY } from "../scripts/hosted-config.mjs";
 
 const sha = (bytes) => `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
 const BEARER = `sbw_${"a".repeat(32)}`;

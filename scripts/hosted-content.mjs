@@ -8,12 +8,8 @@
 //   node scripts/hosted-content.mjs baseline [--check]           write or check freshness-baseline.json;
 //                                                                retired: it refuses now that content has left Git
 //
-// `export` has two paths, chosen by the environment. With a bearer (SUPERBEE_ACCESS_TOKEN, which CI's
-// scripts/hosted-workload-token.mjs supplies with SUPERBEE_HOST), it downloads through
-// `@superbee/core`'s hosted client, which verifies every entry against the host's digest manifests
-// before anything is returned; the bearer is sent only to the gateway constant below. Without one, a
-// person's `superbee login` session is used through the pinned `superbee export`, because the library
-// has no sign-in. Both paths yield the same receipt and are checked by the same invariants.
+// A CI workload uses Portal's verified export client with the bearer from `superbee workload exec`.
+// A person uses the CLI's login session. Docs applies the same receipt and path policy to both.
 //
 // `materialize` replaces a reader projection with the exact export. It refuses writer checkouts.
 // Assistant policy lives in Git assistant/ and is combined only in a disposable build input.
@@ -22,15 +18,14 @@ import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFile, cp, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import {
-  bearerCredentials,
-  createHostedClient,
   HostedCarrierError,
   HostedRouteNotServed,
   isMalformedAnswer,
   RemoteError,
 } from "@superbee/core/hosted-client";
-import { downloadExport, EXPORT_WINDOW_MS, ExportArchiveError, HostedExportError } from "@superbee/core/hosted-client/node";
-import { materializeExport } from "@superbee/core/portable-export";
+import { EXPORT_WINDOW_MS, ExportArchiveError, HostedExportError } from "@superbee/core/hosted-client/node";
+import { siteHostedExportOwnersV1 } from "@superbee/portal/release/v1";
+import { GATEWAY } from "./hosted-config.mjs";
 import { randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -45,7 +40,7 @@ export const HOSTED_CONTENT = Object.freeze({
    * The production gateway: a person's session targets it, and it is the only origin a workload
    * bearer is ever sent to. Never read from the environment; SUPERBEE_HOST must name this same one.
    */
-  gateway: "https://mcp.getsuperbee.com",
+  gateway: GATEWAY,
   /** The hosted sync route family on the gateway. */
   syncPrefix: "/sync/v1",
   /** Reserved top-level content paths: assistant policy is Git-owned, never hosted. */
@@ -106,11 +101,10 @@ export function exportPath(env) {
 /**
  * Export the hosted bundle into the new folder `to` and check its receipt. A bearer in the
  * environment selects the library path; otherwise the pinned CLI runs with the person's session.
- * `fetch` is the library path's transport (a test's); `run` is the CLI path's process runner.
  */
-export async function exportHosted({ to, env = process.env, run = spawnSync, fetch } = {}) {
+export async function exportHosted({ to, env = process.env, run = spawnSync } = {}) {
   if (!to) fail("export needs --to <new folder>");
-  if (exportPath(env) === "library") return checkReceipt(await exportThroughLibrary({ to, env, fetch }));
+  if (exportPath(env) === "library") return checkReceipt(await exportThroughLibrary({ to, env }));
   // A blank bearer is no bearer: the CLI sees the environment as if it were unset.
   const { SUPERBEE_ACCESS_TOKEN: blank, ...unset } = env;
   const receipt = exportThroughCli({ to, env: blank === undefined ? env : unset, run });
@@ -133,12 +127,10 @@ export function exportThroughCli({ to, env, run = spawnSync }) {
 }
 
 /**
- * Download the verified export through `@superbee/core`'s hosted client with the environment's
- * bearer, then place it at `to`: staged in a private sibling by `materializeExport` and renamed onto
- * `to` in one step, so `to` is either absent or complete. The receipt has the CLI receipt's fields,
- * each from the verified result; it and the entries' paths are checked before any file is written.
+ * Use Portal's installed client and verifier together. Docs checks configuration paths and
+ * receipt fields before placement. Rename directly so a concurrent non-empty folder survives.
  */
-export async function exportThroughLibrary({ to, env, fetch }) {
+async function exportThroughLibrary({ to, env }) {
   const token = env.SUPERBEE_ACCESS_TOKEN;
   // The library sends the bearer to whatever origin it is given; only the constant is ever given.
   if (env.SUPERBEE_HOST !== HOSTED_CONTENT.gateway) {
@@ -149,15 +141,14 @@ export async function exportThroughLibrary({ to, env, fetch }) {
   if (!inside.startsWith("..") && !path.isAbsolute(inside)) fail(`${to} is inside ${BUNDLE_PATH}; export to a folder outside the bundle`);
   const existing = await lstat(target).catch(() => null);
   if (existing && (!existing.isDirectory() || (await readdir(target)).length > 0)) fail(`${to} exists; export needs a new folder`);
-  const client = createHostedClient({
-    target: { origin: HOSTED_CONTENT.gateway, syncPrefix: HOSTED_CONTENT.syncPrefix },
-    credentials: bearerCredentials(() => token),
-    deadlineMs: EXPORT_WINDOW_MS,
-    ...(fetch ? { fetch } : {}),
-  }).within(HOSTED_CONTENT.workspace);
+  const owners = await siteHostedExportOwnersV1(ROOT);
   let verified;
   try {
-    verified = await downloadExport(client, HOSTED_CONTENT.bundleId);
+    verified = await owners.download({
+      origin: HOSTED_CONTENT.gateway,
+      workspace: HOSTED_CONTENT.workspace,
+      bundle: HOSTED_CONTENT.bundleId,
+    }, token);
   } catch (error) {
     // A new error carrying no `cause`, so nothing from the transport reaches a log unredacted.
     fail(redact(libraryFailure(error), token));
@@ -168,7 +159,7 @@ export async function exportThroughLibrary({ to, env, fetch }) {
     const receipt = checkReceipt({
       export: "created",
       bundle_id: verified.source.bundleId,
-      host: client.target.origin,
+      host: HOSTED_CONTENT.gateway,
       revision: verified.source.revision,
       exported_at: verified.exportedAt,
       documents: verified.counts.documents,
@@ -181,7 +172,7 @@ export async function exportThroughLibrary({ to, env, fetch }) {
     checkExportPaths(verified.entries.map((entry) => entry.path));
     const parent = path.dirname(target);
     await mkdir(parent, { recursive: true });
-    const staged = await materializeExport(verified, parent);
+    const staged = await owners.materializeExport(verified, parent);
     try {
       await rename(staged, target);
     } catch (error) {
