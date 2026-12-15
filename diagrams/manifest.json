@@ -68,7 +68,7 @@
     {
       "id": "bundle-engine-and-storage-seam",
       "title": "Bundle engine and storage seam",
-      "description": "How core-owned OKF semantics remain consistent across filesystem, memory, and remote storage adapters.",
+      "description": "How Core applies OKF semantics across filesystem and memory storage adapters.",
       "source": "diagrams/sources/bundle-engine-and-storage-seam.mmd",
       "publishedSource": "visuals/sources/bundle-engine-and-storage-seam.mmd",
       "publishedSvg": "visuals/diagrams/bundle-engine-and-storage-seam.svg",

@@ -6,7 +6,7 @@
   },
   "renderer": "superbee-docs-mmdc-v1+mermaid-cli@11.16.0+mermaid@11.17.2",
   "admission": "https://getsuperbee.com/schemas/documentation-static-svg/v1",
-  "manifestSha256": "sha256:28685ca92ad5138581c95c6bdf420d60b475462bc53bdf149953b36f7f1590dd",
+  "manifestSha256": "sha256:a25f7d2d283b5a2934cb3a0cb73a948159d1c304a5eb734af4e7b08ff1caf8fa",
   "predecessor": {
     "receipt": {
       "digest": "sha256:aaafe7dd024a8d1078d7a8f4f4bb81ef5921b6ebd439b7f1fd4bfeb31fca735d",
@@ -25,24 +25,24 @@
       "documentId": "architecture/architecture-at-a-glance",
       "publishedSource": "visuals/sources/architecture-at-a-glance.mmd",
       "publishedSvg": "visuals/diagrams/architecture-at-a-glance.svg",
-      "sourceSha256": "sha256:b43ce7cc67a17597e26b9571e197a4a21305efb1120e21c9e35959399432e4e1",
-      "projectionSha256": "sha256:1aea58190cd46ac8afe0427747c77160a5b2423ea8abf5a2dfa46d8722bc7cb2",
-      "svgSha256": "sha256:11da5ac1e8e7ee72a6633cbf6f074db2f34472e65eacf9fb369b697fc2ab212a",
-      "sourceSize": 1343,
-      "svgSize": 22070
+      "sourceSha256": "sha256:f7bdd409a34b524ba7c0d558d15c7472ae68d0a4dcb4cadfffc9b4c481981b6e",
+      "projectionSha256": "sha256:e207d6c6ff16490059ff18d7ed5023d479f99a4abf83c89f0fd29a6cf37165c2",
+      "svgSha256": "sha256:b1cf07060b07a57f3f14819e9263a1facd3ade2c446686262fbbb6f0b0591e7a",
+      "sourceSize": 1378,
+      "svgSize": 23785
     },
     {
       "id": "bundle-engine-and-storage-seam",
       "title": "Bundle engine and storage seam",
-      "description": "How core-owned OKF semantics remain consistent across filesystem, memory, and remote storage adapters.",
+      "description": "How Core applies OKF semantics across filesystem and memory storage adapters.",
       "documentId": "architecture/bundle-engine-and-storage-seam",
       "publishedSource": "visuals/sources/bundle-engine-and-storage-seam.mmd",
       "publishedSvg": "visuals/diagrams/bundle-engine-and-storage-seam.svg",
-      "sourceSha256": "sha256:f498ef265ea6bec94bab3d57e216fadece1976edb4b31ba41c4fa87bada9d989",
-      "projectionSha256": "sha256:62544ce745148997b76e15ac1cbc36e13b1bd555d945db7e23ea19011fcf9c1f",
-      "svgSha256": "sha256:148980d84b7cbdc0994ba17cf682de09cc7f2586a17b196ca17ec389f9e6ea39",
-      "sourceSize": 1645,
-      "svgSize": 30987
+      "sourceSha256": "sha256:636403e9bf72f1da1222e3633fe5652c4f76134137434d58d8ef2dcd4beeed2a",
+      "projectionSha256": "sha256:ab0a014cb0229c1cb8e398af54bed0e8c7a43547111e90ea14cd6102bc853597",
+      "svgSha256": "sha256:acaf648a154c10ed917aa9f6fa6ae35af638a346289c037367ed5ae6b99a486d",
+      "sourceSize": 1508,
+      "svgSize": 27935
     },
     {
       "id": "core-mental-model",
@@ -64,11 +64,11 @@
       "documentId": "architecture/document-mutation-lifecycle",
       "publishedSource": "visuals/sources/document-mutation-lifecycle.mmd",
       "publishedSvg": "visuals/diagrams/document-mutation-lifecycle.svg",
-      "sourceSha256": "sha256:62ea8a1d9d512ac0e425fce6a07bacbe6b5ab2fa64c774cc31efddb3ad0c0639",
-      "projectionSha256": "sha256:21cc87cc496e9b07f1f85be474889dd988100745bd01be8ae96b7c0cb69b5c75",
-      "svgSha256": "sha256:36ca8d508ed5eb3e6e96f519dab726167e8c4015684f64c45bc1002b19d3c4ed",
-      "sourceSize": 1510,
-      "svgSize": 34420
+      "sourceSha256": "sha256:9cb4dd294feb1676087c97acb55781af9ceb2a7fde237c364b3cca60ada16f64",
+      "projectionSha256": "sha256:219dcb83ccdc6336ae45a1ae014b4989989bb1a266fef4d169f1e4e0b99a827e",
+      "svgSha256": "sha256:44db843ac14c9e7fbcca35f5fc42fd83def5a83742711ad14b4c5178bf74ba56",
+      "sourceSize": 1057,
+      "svgSize": 24358
     },
     {
       "id": "public-publication-boundary",
@@ -123,5 +123,5 @@
       "svgSize": 42092
     }
   ],
-  "receiptDigest": "sha256:14bbf4501c300ddc7bddecdb7c3acc6e0f1cf78d02f88b6bd98a8663d0a881a1"
+  "receiptDigest": "sha256:ec0708644c2707fde167de733d9be90418d76a0af9647476bd5504b598e156a4"
 }
