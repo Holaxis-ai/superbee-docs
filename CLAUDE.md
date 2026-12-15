@@ -22,7 +22,9 @@ into this repository or its `.superbee/` bundle.
 - `@superbee/portal-cloudflare` owns verified host assembly, Cloudflare capability translation,
   reconciliation, external probes, and rollback. `scripts/deployment-assets.mjs` contributes only
   this site's two exact entry redirects, `scripts/cloudflare-worker.mjs` supplies the stable Worker
-  entry, and `scripts/reconcile-cloudflare.mjs` binds the Docs target and immutable provenance. Never
+  entry, and `scripts/check-cloudflare-reconciliation.mjs` supplies the site configuration and
+  immutable provenance to Portal’s packaged Cloudflare action. Keep the live Ask observation
+  required for publishing and scheduled probes. Never
   hand-edit generated `_redirects` or `_headers`, add a file to the inventory-exact `dist` artifact,
   or treat a bare Wrangler command as deployment agreement.
 - The repository owns service-binding properties as well as binding names. Dashboard configuration

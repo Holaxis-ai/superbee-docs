@@ -114,7 +114,6 @@ test("consumer uses only public published package surfaces and nested versioned 
   assert.equal(consumer.scripts["cloudflare:preview"], undefined);
   assert.equal(consumer.scripts["cloudflare:deploy"], undefined);
   assert.equal(consumer.scripts["cloudflare:reconciliation:check"], "node scripts/check-cloudflare-reconciliation.mjs");
-  assert.equal(consumer.scripts["cloudflare:reconcile"], "node scripts/reconcile-cloudflare.mjs");
   assert.match(composition, /composeDocumentationSiteV3/);
   assert.match(composition, /startDocumentationSitePreviewV3/);
   assert.match(composition, /compileCodebaseDocumentationV0/);

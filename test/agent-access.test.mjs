@@ -235,8 +235,10 @@ test("assistant routes go to hosted's PublicSiteAsk when the service binding is 
 
 test("config comparison uses only the frozen declaration and preserves disabled responses", async () => {
   const { HOSTED_ASK_BINDING, HOSTED_ASK_CONFIG_ROUTE, HOSTED_ASK_SERVICE, HOSTED_ASK_EFFECTIVE_OBSERVATION } = await import("../scripts/hosted-ask-config.mjs");
-  const { DOCUMENTATION_CLOUDFLARE_TARGET_V1 } = await import("../scripts/reconcile-cloudflare.mjs");
+  const { DOCUMENTATION_CLOUDFLARE_TARGET_V1 } = await import("../scripts/check-cloudflare-reconciliation.mjs");
   const wrangler = JSON.parse(await readFile("wrangler.jsonc", "utf8"));
+  const { validEffectiveSpecificationV1 } = await import("@superbee/portal-cloudflare/reconcile");
+  assert.equal(validEffectiveSpecificationV1(HOSTED_ASK_EFFECTIVE_OBSERVATION), true);
   assert.deepEqual(HOSTED_ASK_EFFECTIVE_OBSERVATION.declaration, wrangler.services[0]);
   assert.equal(DOCUMENTATION_CLOUDFLARE_TARGET_V1.providerIdentity.accountId, wrangler.account_id);
   assert.equal(DOCUMENTATION_CLOUDFLARE_TARGET_V1.providerIdentity.workerName, wrangler.name);

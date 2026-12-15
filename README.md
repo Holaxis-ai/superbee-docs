@@ -310,8 +310,11 @@ The preflight and reconciliation steps receive `CLOUDFLARE_API_TOKEN`. Before ac
 read access, and live robots bytes against the built artifact. It emits sanitized reason codes and
 blocks activation on missing access, account/domain mismatch, incomplete API evidence, or robots
 drift. This is a read-only probe and does not prove write permission. The workflow saves its receipt
-even on failure. The reconciliation step calls the package's public
-reconciler through `scripts/reconcile-cloudflare.mjs`. The build checks the acquisition receipt
+even on failure. The reconciliation step runs the Cloudflare action from the pinned
+`@superbee/portal` package. Before it receives credentials, the offline check supplies the target,
+the expected live Ask service binding and the release inputs. A missing or unverifiable binding
+blocks a successful release, including when the site bytes are unchanged.
+The build checks the acquisition receipt
 hash and validates the exported tree against that receipt. The workflow records Portal's Hosted
 bundle revision, Git site commit and pinned tools in `release-inputs.json` with the receipts. The reconciler inspects provider generation, stages and digests the complete
 activation unit, activates with strict generation protection, then externally verifies the live
