@@ -12,7 +12,7 @@ const WORKSPACE = "org:13f08d25-21bb-406a-bf0c-9782ba34c5b8";
 const BUNDLE = "holaxis-sites/superbee-docs";
 // Writers use their own pinned CLI. The `superbee` dependency stays the documented stable release
 // that readers, exports and the CLI reference are checked against.
-const pinnedBin = (root) => path.join(root, "node_modules", "superbee-writer", "dist", "superbee.mjs");
+export const pinnedBin = (root) => path.join(root, "node_modules", "superbee-writer", "dist", "superbee.mjs");
 export const WRITER_BIN_ENV = "DOCS_CONTENT_SUPERBEE";
 const missingWriter = () => new Error("the pinned writer CLI is not installed (node_modules/superbee-writer); run npm ci");
 const refusal = () => new Error("content writes require this site's registered hosted checkout; use content:checkout in a workspace without an existing .superbee folder");

@@ -123,6 +123,34 @@ Navigation and maintained pages use the stable `releases/current` and `sources/c
 bundle identities. The reader-facing `releases/release-notes` page lists the current release and
 immutable prior releases, while migration guidance stays beside it in navigation.
 
+### Check documentation impact before tagging a stable release
+
+In the registered Docs checkout, set `SUPERBEE_SOURCE` to a local OSS checkout at the
+reviewed candidate. Run this in Bash. The first check stops if the documented release
+already trails npm. In that case capture the missing release with the conductor below
+before comparing the next candidate.
+
+```bash
+set -euo pipefail
+source_dir="${SUPERBEE_SOURCE:?Set SUPERBEE_SOURCE to the OSS checkout}"
+audit=$(mktemp -d)
+npm run --silent content:run -- npm run --silent docs:release:status -- --fail-on-update > "$audit/status.json"
+base=$(node -p "require(process.argv[1]).sourceDiff.base" "$audit/status.json")
+candidate=$(git -C "$source_dir" rev-parse --verify 'HEAD^{commit}')
+printf 'Reviewing %s to %s\n' "$base" "$candidate"
+git -C "$source_dir" diff --no-ext-diff --no-textconv --no-renames --name-only -z "$base" "$candidate" -- > "$audit/paths"
+npm run --silent content:run -- npm run --silent docs:impact -- --changed-list "$audit/paths" \
+  --event npm-latest --event stable-release-identity --event stable-release-verified > "$audit/impact.json"
+node -e 'const {changed,affected}=require(process.argv[1]); console.log(changed.length, "paths", [...new Set(affected.flatMap(row=>row.pages))].sort())' "$audit/impact.json"
+printf 'Review inputs in %s\n' "$audit"
+```
+
+Review the affected pages against the candidate's help and package exports. Check removed flags,
+changed defaults, direct imports and the upgrade path from the documented version. The comparison
+reads committed files only. It cannot establish publication or replace the post-release checks.
+
+### Capture published release evidence
+
 The daily release-freshness workflow captures a resumable review packet from public npm `latest`,
 the GitHub release, and its exact Git tag. Run the same conductor locally:
 

@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import test from "node:test";
+import { pinnedBin, WRITER_BIN_ENV } from "../scripts/content-writer.mjs";
 import { conduct, checkoutIdentity, manifestSkeleton, assertReview, assertPackageIdentity, sourceDiff, installEvidence, journeyVerification } from "../scripts/release-conductor.mjs";
 
 const exec = promisify(execFile);
@@ -248,6 +249,14 @@ test("conductor drives the real release writer and CLI generator, preserving pri
   await cp("package.json", path.join(f.root, "package.json"));
   await cp("package-lock.json", path.join(f.root, "package-lock.json"));
   await symlink(path.resolve("node_modules"), path.join(f.root, "node_modules"));
+  // CI starts from a reader snapshot. Reproduce the writer wrapper for the fixture's
+  // mutations while the reference and final read below still exercise the stable CLI.
+  const previous = process.env[WRITER_BIN_ENV];
+  t.after(() => {
+    if (previous === undefined) delete process.env[WRITER_BIN_ENV];
+    else process.env[WRITER_BIN_ENV] = previous;
+  });
+  process.env[WRITER_BIN_ENV] = pinnedBin(process.cwd());
   const actualIdentity = JSON.parse(await realRun(path.resolve("node_modules/.bin/superbee"), ["version", "--json"], process.cwd())).identity;
   const version = actualIdentity.package.version;
   const lock = await read("package-lock.json");
