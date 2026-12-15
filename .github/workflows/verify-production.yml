@@ -120,8 +120,11 @@ jobs:
           path: dist
       - name: Assemble the package-owned Cloudflare asset layer
         run: node scripts/deployment-assets.mjs
-      - name: Prove the restored activation unit can stage offline
-        run: npm run cloudflare:check && npm run cloudflare:reconciliation:check
+      - name: Prove the restored activation unit and bind the release inputs offline
+        id: site
+        env:
+          CONTENT_REVISION: ${{ needs.build.outputs.revision }}
+        run: npm run cloudflare:check && npm run cloudflare:reconciliation:check -- --release-inputs
       - name: Preflight production account, access, and robots policy
         id: preflight
         continue-on-error: true
@@ -130,28 +133,39 @@ jobs:
         run: node scripts/deployment-preflight.mjs --receipt deployment-preflight-receipt.json
       - name: Re-resolve the desired production commit
         id: desired
+        continue-on-error: true
         shell: bash
         run: |
           git fetch --no-tags origin main
-          echo "commit=$(git rev-parse origin/main)" >> "$GITHUB_OUTPUT"
+          observed=$(git rev-parse origin/main)
+          if [[ "$GITHUB_EVENT_NAME" != schedule && "$observed" != "$GITHUB_SHA" ]]; then
+            jq -n --arg expected "$GITHUB_SHA" --arg observed "$observed" \
+              '{outcome:"NOT_ACTIVATED", reason:"STALE_COMMIT", expected:$expected, observed:$observed}' > desired-commit-refusal.json
+            echo "::error::main changed before activation"
+            exit 1
+          fi
+          echo "commit=$observed" >> "$GITHUB_OUTPUT"
       - name: Reconcile the exact artifact with Cloudflare
-        if: steps.preflight.outcome == 'success'
+        if: steps.preflight.outcome == 'success' && steps.desired.outcome == 'success'
         id: reconciliation
         continue-on-error: true
+        uses: ./node_modules/@superbee/portal/action/reconcile-cloudflare
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CONTENT_REVISION: ${{ needs.build.outputs.revision }}
-          # Scheduled runs only compare live production with the exact artifact; publishing is a dispatch or a merge.
-          RECONCILIATION_MODE: ${{ github.event_name == 'schedule' && 'probe' || 'deploy' }}
-        run: >-
-          node scripts/reconcile-cloudflare.mjs
-          --mode "$RECONCILIATION_MODE"
-          --repository "$GITHUB_REPOSITORY"
-          --desired-commit "$GITHUB_SHA"
-          --content-revision "$CONTENT_REVISION"
-          --inputs release-inputs.json
-          --observed-commit "${{ steps.desired.outputs.commit }}"
-          --receipt cloudflare-reconciliation-receipt.json
+        with:
+          mode: ${{ github.event_name == 'schedule' && 'probe' || 'deploy' }}
+          artifact-directory: ${{ fromJSON(steps.site.outputs.target).artifactDirectory }}
+          static-assets-directory: ${{ fromJSON(steps.site.outputs.target).staticAssetsDirectory }}
+          live-url: ${{ fromJSON(steps.site.outputs.target).liveUrl }}
+          target-id: ${{ fromJSON(steps.site.outputs.target).targetId }}
+          wrangler-config: ${{ fromJSON(steps.site.outputs.target).wranglerConfigPath }}
+          wrapper: ${{ fromJSON(steps.site.outputs.target).wrapperPath }}
+          provider-identity: ${{ toJSON(fromJSON(steps.site.outputs.target).providerIdentity) }}
+          effective-observation: ${{ steps.site.outputs.observation }}
+          provenance-json: ${{ steps.site.outputs.provenance }}
+          desired-commit: ${{ github.sha }}
+          observed-commit: ${{ steps.desired.outputs.commit }}
+          receipt-path: cloudflare-reconciliation-receipt.json
       - name: Verify Docs-specific production behavior
         id: verification
         continue-on-error: true
@@ -170,6 +184,7 @@ jobs:
           path: |
             release-inputs.json
             deployment-preflight-receipt.json
+            desired-commit-refusal.json
             cloudflare-reconciliation-receipt.json
             production-verification-receipt.json
           if-no-files-found: error
