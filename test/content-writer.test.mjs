@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { chmod, mkdtemp, mkdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { WRITER_BIN_ENV, assertHostedWriter, main } from "../scripts/content-writer.mjs";
+import { WRITER_BIN_ENV, assertHostedWriter, main, pinnedBin } from "../scripts/content-writer.mjs";
 
 async function fixture(t) {
   const root = await realpath(await mkdtemp(path.join(os.tmpdir(), "docs-content-writer-")));
@@ -89,4 +90,24 @@ test("a missing writer CLI is reported as such, not as an unregistered checkout"
   const missing = { root: f.root, bin: path.join(f.root, "absent", "superbee.mjs") };
   await assert.rejects(assertHostedWriter(missing), /writer CLI is not installed/);
   await assert.rejects(main(["sync"], missing), /writer CLI is not installed/);
+});
+
+test("the pinned writer acknowledges hosted link reports on replace and after a lost reply", async (t) => {
+  const host = "https://writer.example";
+  const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const token = [encode({ alg: "none", typ: "JWT" }), encode({ aud: `${host}/mcp`, sub: "test" }), "sig"].join(".");
+  for (const drop of ["", "yes"]) {
+    const root = await mkdtemp(path.join(os.tmpdir(), "docs-writer-sync-"));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const run = (...args) => JSON.parse(execFileSync(process.execPath, [
+      "--import", new URL("./hosted-writer-fixture.mjs", import.meta.url).href, pinnedBin(process.cwd()),
+      ...args, "--dir", ".superbee", "--json",
+    ], { cwd: root, env: { HOME: root, PATH: process.env.PATH, SUPERBEE_ACCESS_TOKEN: token, DROP_REPLY: drop } }));
+    run("checkout", "notes", "--host", host);
+    run("doc", "update", "notes/one", "--body", "one edited", "--actor", "process:release-docs-automation");
+    const receipt = run("sync");
+    assert.equal(receipt.status, "synced");
+    assert.equal(receipt.counts.committed, 1);
+    assert.equal(run("sync").status, "up_to_date");
+  }
 });

@@ -214,7 +214,39 @@ test("broken anchors, mixed citation pins, and unmatched or unsafe triggers fail
   }
 });
 
-test("wrong repository identity and divergent forward history never report no impact", async () => {
+test("branched releases compare the pinned tree with the target, including changes only on the pin branch", async () => {
+  const value = await fixture();
+  try {
+    const backend = "packages/core/src/backend.ts";
+    const released = "export const one = 3;\nexport const two = 2;\n";
+    await writeFile(join(value.source, backend), released);
+    const pin = await commit(value.source, "prepare release on a side branch");
+    await writeFile(join(value.docs, ".superbee/sources/superbee-codebase-main.md"), sourceDocument(pin));
+    await writeFile(join(value.docs, ".superbee/architecture/mutation.md"), architecturePage(pin));
+
+    const options = { root: value.docs, source: value.source };
+    await assert.rejects(architectureImpact({ ...options, head: value.pin }), /precedes source pin/);
+    await git(value.source, "checkout", "--detach", value.pin);
+    await writeFile(join(value.source, "README.md"), "later main branch\n");
+    const head = await commit(value.source, "continue development without merging the release");
+    const result = await architectureImpact({ ...options, head });
+    assert.equal(result.mode, "diverged");
+    assert.equal(result.base, pin);
+    assert.equal(result.status, "semantic_review_required");
+    assert.deepEqual(result.changed, [{ status: "M", path: "README.md" }, { status: "M", path: backend }]);
+    assert.deepEqual(result.pages, [{ id: "architecture/mutation", matches: [{ status: "M", path: backend }] }]);
+
+    await writeFile(join(value.source, backend), released);
+    const equivalent = await commit(value.source, "independently adopt the release change");
+    const aligned = await architectureImpact({ ...options, head: equivalent });
+    assert.equal(aligned.status, "no_impact");
+    assert.deepEqual(aligned.changed, [{ status: "M", path: "README.md" }]);
+  } finally {
+    await rm(value.root, { recursive: true, force: true });
+  }
+});
+
+test("wrong repository identity and unrelated histories never report no impact", async () => {
   const value = await fixture();
   try {
     await git(value.source, "remote", "set-url", "origin", "https://github.com/example/not-superbee.git");
@@ -234,7 +266,7 @@ test("wrong repository identity and divergent forward history never report no im
     })).stdout.trim();
     await assert.rejects(
       architectureImpact({ root: value.docs, source: value.source, head: divergent }),
-      /is not a descendant/,
+      /no common ancestor/,
     );
   } finally {
     await rm(value.root, { recursive: true, force: true });

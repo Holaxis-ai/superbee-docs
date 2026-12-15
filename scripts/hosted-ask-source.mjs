@@ -1,6 +1,6 @@
 // hosted-ask-source: keep this site's exact Portal artifact in hosted as Ask Superbee's source.
 //
-//   node scripts/hosted-workload-token.mjs exec -- node scripts/hosted-ask-source.mjs publish --artifact dist
+//   superbee workload exec <profile options> -- node scripts/hosted-ask-source.mjs publish --artifact dist
 //
 // Ask Superbee is answered by hosted (board design one-ask-public-mode). Hosted reads the site's
 // published artifact from its own store, by digest, never from docs.getsuperbee.com, so every
@@ -10,14 +10,14 @@
 // artifact is never activated: complete makes it the site's Ask source. Every step is idempotent: a
 // re-publish of the same artifact is the same release.
 //
-// The bearer (SUPERBEE_ACCESS_TOKEN, from hosted-workload-token) is sent only to GATEWAY, with
+// The bearer (SUPERBEE_ACCESS_TOKEN, from superbee workload exec) is sent only to GATEWAY, with
 // redirects refused. exit: 0 published; 2 usage or artifact; 3 hosted refused or failed.
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { GATEWAY } from "./hosted-workload-token.mjs";
+import { GATEWAY } from "./hosted-config.mjs";
 
 export const ASK_SOURCE_SITE = "superbee-docs";
 const MANIFEST = "data/portal-manifest.json";
@@ -83,7 +83,7 @@ function caller(bearer, request = fetch) {
 
 /** Publishes the artifact as the site's Ask source: begin, the missing objects, complete. */
 export async function publishAskSource({ artifact, bearer, codeCommit, request = fetch, log = console.log }) {
-  if (!BEARER.test(bearer ?? "")) fail("SUPERBEE_ACCESS_TOKEN is not a workload bearer (run under hosted-workload-token)", 2);
+  if (!BEARER.test(bearer ?? "")) fail("SUPERBEE_ACCESS_TOKEN is not a workload bearer (run under superbee workload exec)", 2);
   const call = caller(bearer, request);
   const begun = await call("site-release-begin", artifact.manifest, {
     "Content-Type": "application/json",

@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import test from "node:test";
+import test, { mock } from "node:test";
 
 import { HostedCarrierError } from "@superbee/core/hosted-client";
 import { ExportArchiveError, HostedExportError } from "@superbee/core/hosted-client/node";
@@ -32,7 +32,6 @@ import {
   treeDigest,
   withFreshnessBaseline,
 } from "../scripts/hosted-content.mjs";
-import { exchange, run as runWithToken } from "../scripts/hosted-workload-token.mjs";
 import { exportArchive, exportHost, exportPages } from "./hosted-export-fixture.mjs";
 
 async function folder(files) {
@@ -94,7 +93,8 @@ test("materialize refuses an export that carries configuration, dot entries, lin
   }
 });
 
-test("without a bearer, export runs the pinned CLI with the person's session and checks its receipt", async () => {
+test("without a bearer, export runs the pinned CLI with the person's session and checks its receipt", async (t) => {
+  t.mock.method(globalThis, "fetch", () => assert.fail("no request without a bearer"));
   const calls = [];
   const ok = { export: "created", bundle_id: "superbee-docs", host: HOSTED_CONTENT.gateway, revision: 3, documents: 2, reserved: 1, blobs: 0, bytes: 9, root_index: true };
   const fake = (answer, status = 0) => (command, args, options) => {
@@ -107,10 +107,10 @@ test("without a bearer, export runs the pinned CLI with the person's session and
   for (const blank of [" ", "  \t\n "]) {
     assert.equal(exportPath({ SUPERBEE_ACCESS_TOKEN: blank }), "cli");
     const env = { SUPERBEE_ACCESS_TOKEN: blank, SUPERBEE_HOST: "https://elsewhere.example", HOME: "/h" };
-    assert.deepEqual(await exportHosted({ to: "/x", env, run: fake(ok), fetch: () => assert.fail("no request with a blank bearer") }), ok);
+    assert.deepEqual(await exportHosted({ to: "/x", env, run: fake(ok) }), ok);
     assert.deepEqual(calls.at(-1).env, { SUPERBEE_HOST: "https://elsewhere.example", HOME: "/h" });
   }
-  assert.deepEqual(await exportHosted({ to: "/x", env: {}, run: fake(ok), fetch: () => assert.fail("no request without a bearer") }), ok);
+  assert.deepEqual(await exportHosted({ to: "/x", env: {}, run: fake(ok) }), ok);
   assert.deepEqual(calls.at(-1).args.slice(1), ["export", HOSTED_CONTENT.bundle, "--host", HOSTED_CONTENT.gateway, "--to", "/x", "--json"]);
   assert.match(calls.at(-1).args[0], /node_modules\/superbee\/dist\/superbee\.mjs$/u);
   // The override replaces the CLI only on this path.
@@ -180,37 +180,6 @@ test("the committed freshness baseline is well formed and names the hosted bundl
   } finally {
     await rm(bad, { recursive: true, force: true });
   }
-});
-
-test("the workload token client runs one command with the bearer and without GitHub's token request", async () => {
-  const app = "0f8fad5b-d9cb-469f-a165-70867728950e";
-  const token = `sbw_${"a".repeat(43)}`;
-  const jwt = "aaa.bbb.ccc";
-  const request = async (url) => {
-    if (new URL(url).hostname === "token.actions.example") return new Response(JSON.stringify({ value: jwt }));
-    return new Response(JSON.stringify({
-      version: 1, token, expiresAt: Date.now() + 900_000,
-      workspace: { origin: "https://holaxis-sites.getsuperbee.com", slug: "holaxis-sites" }, bundles: ["superbee-docs"],
-    }));
-  };
-  let child;
-  const out = [];
-  const code = await runWithToken(["exec", "--", "node", "x.mjs"], {
-    env: { DOCS_HOSTED_APP_ID: app, ACTIONS_ID_TOKEN_REQUEST_URL: "https://token.actions.example/t", ACTIONS_ID_TOKEN_REQUEST_TOKEN: "gh" },
-    request, out: (s) => out.push(s), log: () => {}, spawnChild: async (command, env) => { child = { command, env }; return 0; },
-  });
-  assert.equal(code, 0);
-  assert.deepEqual(child.command, ["node", "x.mjs"]);
-  assert.equal(child.env.SUPERBEE_ACCESS_TOKEN, token);
-  assert.equal(child.env.SUPERBEE_HOST, "https://mcp.getsuperbee.com");
-  assert.equal(child.env.ACTIONS_ID_TOKEN_REQUEST_URL, undefined);
-  assert.equal(child.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN, undefined);
-  assert.ok(out.includes(`::add-mask::${token}\n`));
-  await assert.rejects(runWithToken(["exec", "--", "x"], { env: {} }), /DOCS_HOSTED_APP_ID/);
-  const elsewhere = async () => new Response(JSON.stringify({
-    version: 1, token, expiresAt: Date.now() + 900_000, workspace: { origin: "https://other.getsuperbee.com", slug: "other" },
-  }));
-  await assert.rejects(exchange({ app, oidc: jwt, request: elsewhere }), /not https:\/\/holaxis-sites/);
 });
 
 function workflowJobs(workflow) {
@@ -365,12 +334,15 @@ const SITE = { "index.md": "# Docs\n", "guides/a.md": "---\ntype: Guide\n---\n# 
 async function libraryExport(archive, { env = WORKLOAD, answer, pages } = {}) {
   const parent = await folder({});
   const host = exportHost(archive, { answer, pages });
+  const request = mock.method(globalThis, "fetch", host.fetch);
   const to = path.join(parent, "export");
   try {
-    const receipt = await exportReceipt(await exportHosted({ to, env, fetch: host.fetch, run: () => assert.fail("no CLI with a bearer") }), to);
+    const receipt = await exportReceipt(await exportHosted({ to, env, run: () => assert.fail("no CLI with a bearer") }), to);
     return { parent, to, receipt, requests: host.requests };
   } catch (error) {
     return { parent, to, error, requests: host.requests };
+  } finally {
+    request.mock.restore();
   }
 }
 
@@ -464,7 +436,7 @@ test("a SUPERBEE_HOST other than the gateway constant is refused before the bear
   }
 });
 
-test("the library path refuses each receipt invariant and the configuration and dot entries", async () => {
+test("the library path refuses each receipt invariant and the configuration and dot entries", async (t) => {
   const cases = [
     [exportArchive(SITE, { bundleId: "other" }), /verification: wrong_bundle/],
     [exportArchive({ "index.md": "# Docs\n", "visuals/x.svg": "<svg/>" }), /no documents/],
@@ -499,8 +471,9 @@ test("the library path refuses each receipt invariant and the configuration and 
   const full = await folder({ "keep.md": "k" });
   try {
     const host = exportHost(exportArchive(SITE));
-    await assert.rejects(exportHosted({ to: full, env: WORKLOAD, fetch: host.fetch }), /exists; export needs a new folder/);
-    await assert.rejects(exportHosted({ to: path.join(BUNDLE_PATH, "x"), env: WORKLOAD, fetch: host.fetch }), /is inside/);
+    t.mock.method(globalThis, "fetch", host.fetch);
+    await assert.rejects(exportHosted({ to: full, env: WORKLOAD }), /exists; export needs a new folder/);
+    await assert.rejects(exportHosted({ to: path.join(BUNDLE_PATH, "x"), env: WORKLOAD }), /is inside/);
     assert.deepEqual(host.requests, []);
   } finally { await rm(full, { recursive: true, force: true }); }
 });

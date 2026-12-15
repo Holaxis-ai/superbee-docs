@@ -8,6 +8,9 @@ import { assertStableReleaseVersionLabel, stableReleaseVersionLabel } from "./re
 
 const scriptRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const RELEASE_INPUT_V1 = "superbee-docs-release-input.v1";
+// Promote owns the managed fields. Name the same actor for normalization, new
+// records and replacements so a current record cannot keep a previous author.
+const RELEASE_ACTOR = "process:release-docs-automation";
 const knownInputFields = new Set([
   "schema", "package", "version", "npmTag", "publishedAt", "summary", "changes", "action",
   "compatibility", "recovery", "packageUrl", "tarballUrl", "npmIntegrity", "sourceUrl",
@@ -134,7 +137,6 @@ version: ${yaml(input.version)}
 channel: ${yaml(input.npmTag)}
 published_at: ${yaml(input.publishedAt)}
 resource: ${yaml(input.packageUrl)}
-superbee_updated_by: ${yaml("release-docs-automation")}
 ---
 # Superbee ${input.version}
 
@@ -178,7 +180,6 @@ resource: ${yaml(input.tarballUrl)}
 version: ${yaml(input.version)}
 channel: ${yaml(input.npmTag)}
 published_at: ${yaml(input.publishedAt)}
-superbee_updated_by: ${yaml("release-docs-automation")}
 ---
 # Evidence identity
 
@@ -231,7 +232,6 @@ function releaseArchiveDocument(current, releases) {
 type: Guide
 title: ${yaml("Release notes")}
 description: ${yaml("What changed in each stable Superbee release, what users need to do, and where to find verified evidence and recovery guidance.")}
-superbee_updated_by: ${yaml("release-docs-automation")}
 ---
 # Release notes
 
@@ -324,7 +324,7 @@ async function promote(options, scratch, id, bytes, { immutable }) {
   }
   const source = resolve(scratch, `${basename(id)}.md`);
   await writeFile(source, bytes);
-  const args = ["promote", source, "--doc-key", `${id}.md`, "--json"];
+  const args = ["promote", source, "--doc-key", `${id}.md`, "--actor", RELEASE_ACTOR, "--json"];
   // Mutable release projections own their complete generated body, including evidence links.
   // Immutable records have already been rejected above if their existing bytes differ.
   if (version !== null) args.push("--expected-version", version, "--replace-links");
@@ -342,7 +342,7 @@ async function normalizeDocument(options, scratch, id, bytes) {
   const source = resolve(scratch, `${basename(id)}-normalize.md`);
   await writeFile(source, bytes);
   const normalizedOptions = { ...options, root: normalizationRoot };
-  runSuperbee(normalizedOptions, ["promote", source, "--doc-key", `${id}.md`, "--json"]);
+  runSuperbee(normalizedOptions, ["promote", source, "--doc-key", `${id}.md`, "--actor", RELEASE_ACTOR, "--json"]);
   const normalized = documentBytes(normalizedOptions, id);
   normalized.projection = documentProjection(normalizedOptions, id);
   return normalized;
@@ -373,11 +373,11 @@ async function updateKindField(options, scratch, id, field, values) {
     // the complete document through the versioned promote loop the CLI prescribes for other lists.
     const source = resolve(scratch, `${basename(id)}-${field}.md`);
     await writeFile(source, replaceFrontmatterList(documentBytes(options, id).toString("utf8"), field, values));
-    runSuperbee(options, ["promote", source, "--doc-key", `${id}.md`, "--expected-version", version, "--strict", "--json"]);
+    runSuperbee(options, ["promote", source, "--doc-key", `${id}.md`, "--expected-version", version, "--actor", RELEASE_ACTOR, "--json"]);
     return { changed: true };
   }
   const args = ["doc", "update", id, `--${field}`, values,
-    "--expected-version", version, "--actor", "process:release-docs-automation", "--strict", "--json"];
+    "--expected-version", version, "--actor", RELEASE_ACTOR, "--json"];
   const receipt = JSON.parse(runSuperbee(options, args).stdout.toString("utf8"));
   return { changed: receipt.changed === true };
 }

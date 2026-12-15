@@ -222,10 +222,19 @@ export async function architectureImpact({ root = process.cwd(), source, head, c
   await commitExists(sourceRoot, target);
   let mode = "forward";
   if (head) {
+    // A release branch need not merge back to main. Check lineage, but diff
+    // from the reviewed pin itself so changes exclusive to that branch count.
+    let ancestor;
     try {
-      await execFileAsync("git", ["-C", sourceRoot, "merge-base", "--is-ancestor", base, target]);
-    } catch {
-      fail(`head ${target} is not a descendant of source pin ${base}`);
+      const { stdout } = await execFileAsync("git", ["-C", sourceRoot, "merge-base", base, target]);
+      ancestor = stdout.trim();
+    } catch (error) {
+      if (error.code === 1) fail(`head ${target} and source pin ${base} have no common ancestor`);
+      throw error;
+    }
+    if (ancestor !== base) {
+      if (ancestor === target) fail(`head ${target} precedes source pin ${base}`);
+      mode = "diverged";
     }
   } else {
     mode = "historical-change";

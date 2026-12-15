@@ -49,11 +49,13 @@ bundle, never into a hosted writer checkout.
   The snapshot is the last verified production content revision, not necessarily the latest edit.
   `check.yml` passes `--mode acquired`: the newest main run whose acquire job verified its export,
   even when that run's build failed waiting on a Git change under review.
+  Wait for the entire production run to finish before opening a PR that needs its export.
   Run the production workflow on main to verify and publish newer hosted edits.
 - Production's acquire and ask-source jobs call one fixed environment-bound reusable workload leaf.
   Both request the same complete Docs Read + Site intent through the public temporary
   `superbee@0.4.4-pre.13` CLI, with lifecycle scripts disabled and pinned package/binary digests.
-  The SDK still owns full-tree export verification; the stable CLI and writer alias are unchanged.
+  Portal loads the installed Hosted client and Core verifier together. Docs checks its own
+  path and receipt policy before placing the export. Ask source runs without the npm graph.
   The leaf uses the resolved workload app identity, not `DOCS_HOSTED_APP_ID`. A pending request
   starts no child: a workspace administrator approves the supported Read + Site replacement,
   then a fresh job retries. Replacing the old profile revokes its app, so reverting source to an
@@ -72,8 +74,11 @@ bundle, never into a hosted writer checkout.
 - **Two CLIs.** The `superbee` dependency is the documented stable release: readers, person-run
   exports and the CLI reference are checked against it. A workload export (a bearer in
   `SUPERBEE_ACCESS_TOKEN`, as in production's acquire job) runs no CLI: `hosted-content.mjs` uses
-  `@superbee/core`'s hosted client and sends the bearer only to the gateway constant. Writers use
-  the separately pinned `superbee-writer` alias. `scripts/content-writer.mjs` runs it for
+  `@superbee/portal/release/v1` to download and materialize the verified bundle. Only the fixed
+  gateway receives the bearer. Writers use
+  the separately pinned `superbee-writer` alias. Keep it independent even when versions match.
+  Release preparation replaces the reader while a checkout is active.
+  `scripts/content-writer.mjs` runs the writer for
   `content:checkout` and `content:sync`, and puts it first on `PATH` as `superbee` and names it in
   `DOCS_CONTENT_SUPERBEE` for wrapped commands. Under that wrapper, every repository script that
   runs the CLI on `.superbee` honors the name, including nested `npm run`; unwrapped, scripts use
