@@ -89,6 +89,9 @@ bundle, never into a hosted writer checkout.
   Do not touch a writer checkout with any other Superbee CLI: run checks and builds there as
   `npm run content:run -- npm run check`. Writer commands are POSIX-only.
 - **Writing content**, in a separate clean code clone without a `.superbee` folder:
+  Before the first write of a multi-edit batch or a change that needs a Git merge, check
+  `DOCS_AUTO_PUBLISH` and [hold automatic publishing](publisher/README.md#hold-a-batch)
+  if enabled. Coordinate with other editors first. A single save can start a release.
   1. `npm ci`, then `npm run content:checkout` to bind `.superbee` to this exact workspace and
      bundle. An existing folder must already be this registered checkout; it is never replaced.
   2. Edit documents with `npm run content:run -- superbee doc update <id> ... --dir .superbee`
@@ -102,7 +105,8 @@ bundle, never into a hosted writer checkout.
      and refuses a stale write with a version conflict that preserves your local bytes.
   6. Run `npm run content:run -- npm run check`. If Git files (such as diagram receipts)
      must land with the edits, use `npm run content:prepare`, wait for success and open the PR.
-     Merging deploys from a fresh export. For content alone, publish with
+     Merging deploys from a fresh export. Release your hold after verification. For content
+     alone, verify the automatic release when enabled. To publish manually use
      `gh workflow run verify-production.yml -R Holaxis-ai/superbee-docs --ref main`.
      Hold other Docs merges during a batch. Every merge publishes the current Hosted content.
      Preparation does not freeze it. The daily schedule only probes.

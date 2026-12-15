@@ -1,0 +1,12 @@
+{
+  "name": "superbee-docs-publisher",
+  "main": "index.mjs",
+  "compatibility_date": "2026-09-04",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "durable_objects": { "bindings": [{ "name": "REVISIONS", "class_name": "Revisions" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Revisions"] }],
+  "observability": { "enabled": true },
+  "vars": { "MODE": "off", "VERIFIED_BASELINE": "514" }
+}
