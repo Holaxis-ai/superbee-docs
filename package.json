@@ -59,7 +59,7 @@
     "@superbee/docs-mkdocs": "0.2.2",
     "@superbee/docs-projection": "0.2.8",
     "@superbee/docs-tooling": "0.2.8",
-    "@superbee/portal": "0.2.42",
+    "@superbee/portal": "0.2.43",
     "@superbee/portal-cloudflare": "0.2.19",
     "@superbee/portal-docs": "0.2.14",
     "@superbee/portal-webmcp": "0.3.2",
