@@ -45,7 +45,10 @@ The Worker retries with backoff. If needed, dispatch manually with the request I
 
 ## Recovery
 
-A Durable Object per workload coalesces changes for 90 seconds. Hosted rechecks access
+The Portal release ticker coalesces changes for 90 seconds in a Durable Object per
+workload. Docs supplies its own installation token and verifies the workflow's job
+names. The storage adapter retains the single-bundle progress record, including any
+pending request, so a rollback can resume it. Hosted rechecks access
 and sends the current revision periodically, so a lost wake needs no manual replay.
 A dispatch saves its random request ID first. After an uncertain response the Worker
 looks for that ID in the 100 most recent main dispatches. Delivery is at least once.
