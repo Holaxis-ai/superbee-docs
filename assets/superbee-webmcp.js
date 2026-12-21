@@ -24,12 +24,17 @@ async function activate() {
     import("/assets/portal-webmcp-v2.js"),
     import("/assets/portal-webmcp-v2-tools.js"),
   ]);
-  activatePortalWebMcpV2(config);
+  const registration = activatePortalWebMcpV2(config);
+  window.addEventListener("pagehide", event => {
+    if (!event.persisted) registration.dispose();
+  });
+  await registration.settled;
 }
 
-activate().catch((error) => {
+const ready = activate().catch((error) => {
   // The tools are an enhancement to a site that is already complete without them: every page
   // renders, navigates and serves its Markdown alternate with no JavaScript at all. A failure here
   // must therefore leave the page exactly as it was, so it is reported and never rethrown.
   console.warn("Superbee documentation agent tools did not activate:", error);
 });
+globalThis.toolManager?.waitForToolsUntil?.(ready);

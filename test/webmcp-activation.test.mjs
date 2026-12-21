@@ -205,6 +205,32 @@ test("the published bootstrap registers the five tools with no request, and each
     const inspected = await page.evaluate(async () => globalThis.__tools.get("inspect_bundle").execute({}));
     assert.equal(inspected.ok, true);
     assert.equal(inspected.data.bundle.bundleId, "superbee-docs");
+
+    // A toolManager-only page must announce readiness before the async imports settle.
+    const draft = await browser.newPage();
+    await draft.evaluateOnNewDocument(() => {
+      Object.defineProperty(document, "modelContext", { value: undefined });
+      Object.defineProperty(navigator, "modelContext", { value: undefined });
+      const tools = new Map();
+      Object.defineProperty(window, "toolManager", { value: {
+        registerTool(tool, { signal }) {
+          tools.set(tool.name, tool);
+          signal.addEventListener("abort", () => tools.delete(tool.name));
+        },
+        waitForToolsUntil(ready) {
+          globalThis.__ready = ready.then(() => [...tools.keys()].sort());
+        },
+      } });
+      globalThis.__tools = tools;
+    });
+    await draft.goto(page.url(), { waitUntil: "load" });
+    assert.deepEqual(await draft.evaluate(() => globalThis.__ready), FIVE);
+    assert.deepEqual(await draft.evaluate(() => {
+      dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
+      const retained = globalThis.__tools.size;
+      dispatchEvent(new PageTransitionEvent("pagehide"));
+      return [retained, globalThis.__tools.size];
+    }), [FIVE.length, 0]);
   } finally {
     if (browser) await browser.close();
     await new Promise((closed) => server.close(closed));
