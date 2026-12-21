@@ -63,7 +63,7 @@
     "@superbee/portal-cloudflare": "0.2.19",
     "@superbee/portal-docs": "0.2.17",
     "@superbee/portal-webmcp": "0.3.2",
-    "@superbee/recipe-studio": "0.1.6",
+    "@superbee/recipe-studio": "0.1.7",
     "superbee": "0.4.11",
     "superbee-writer": "npm:superbee@0.4.11"
   },

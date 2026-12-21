@@ -96,7 +96,7 @@ function exactDiagramRows(manifest, bindings) {
   });
 }
 
-async function projectionOverlay({ root, config, snapshot, diagramAgreement, freshness = [] }) {
+async function projectionOverlay({ config, snapshot, diagramAgreement }) {
   const diagramManifest = await json(config.diagrams.manifest, "static diagram manifest");
   const diagrams = exactDiagramRows(diagramManifest, diagramAgreement.bindings);
   let brandMark;
@@ -106,7 +106,6 @@ async function projectionOverlay({ root, config, snapshot, diagramAgreement, fre
     brandMark = { blob: blob.key, digest: blob.object.digest };
   }
   return {
-    ...(freshness.length ? { freshness } : {}),
     ...(brandMark ? { brandMark } : {}),
     diagrams,
   };
@@ -162,40 +161,24 @@ async function documentationCompositionOptions({
       const recipeArtifact = createCodebaseDocumentationRecipeArtifactV0();
       try {
         const solution = createCodebaseDocumentationSolutionDescriptorV0(recipeArtifact);
-        const overlay = await projectionOverlay({ root: realRoot, config, snapshot, diagramAgreement });
-        const provisional = await compileCodebaseDocumentationV0({
-          snapshot,
-          recipeArtifact,
-          solution,
-          recipeRuntimeVersion: runtimePackage.version,
-          publicationId: config.documentation.publicationId,
-          overlay,
-        });
-        let freshness;
-        try {
-          assertSnapshotReleaseVersionLabel(provisional.config, snapshot);
-          const documentIds = [
-            ...provisional.config.navigation.flatMap((section) => section.documents),
-            ...provisional.config.supportingDocuments,
-          ];
-          // Content lives in the hosted bundle; Git history no longer covers it. The baseline keeps
-          // Git's last-commit time for each document whose exact bytes have not changed since.
-          freshness = withFreshnessBaseline({
-            facts: await deriveGitDocumentationFreshnessV1({ root: realRoot, bundle: config.bundle, snapshot, documentIds }),
-            baseline: await readFreshnessBaseline(BASELINE_PATH),
-            snapshot,
-            documentIds,
-          });
-        } finally {
-          await provisional.projection.close();
-        }
+        const overlay = await projectionOverlay({ config, snapshot, diagramAgreement });
         const compiled = await compileCodebaseDocumentationV0({
           snapshot,
           recipeArtifact,
           solution,
           recipeRuntimeVersion: runtimePackage.version,
           publicationId: config.documentation.publicationId,
-          overlay: { ...overlay, ...(freshness.length ? { freshness } : {}) },
+          overlay,
+          async resolveFreshness({ versionLabel, documentIds }) {
+            assertSnapshotReleaseVersionLabel({ versionLabel }, snapshot);
+            // Hosted edits carry their own clock. The Git baseline applies only to unchanged bytes.
+            return withFreshnessBaseline({
+              facts: await deriveGitDocumentationFreshnessV1({ root: realRoot, bundle: config.bundle, snapshot, documentIds }),
+              baseline: await readFreshnessBaseline(BASELINE_PATH),
+              snapshot,
+              documentIds,
+            });
+          },
         });
         return {
           projection: compiled.projection,
