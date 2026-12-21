@@ -208,6 +208,8 @@ test("the published bootstrap registers the five tools with no request, and each
 
     // A toolManager-only page must announce readiness before the async imports settle.
     const draft = await browser.newPage();
+    const errors = [];
+    draft.on("pageerror", error => errors.push(error.message));
     await draft.evaluateOnNewDocument(() => {
       Object.defineProperty(document, "modelContext", { value: undefined });
       Object.defineProperty(navigator, "modelContext", { value: undefined });
@@ -219,12 +221,14 @@ test("the published bootstrap registers the five tools with no request, and each
         },
         waitForToolsUntil(ready) {
           globalThis.__ready = ready.then(() => [...tools.keys()].sort());
+          throw new Error("Readiness window closed");
         },
       } });
       globalThis.__tools = tools;
     });
     await draft.goto(page.url(), { waitUntil: "load" });
     assert.deepEqual(await draft.evaluate(() => globalThis.__ready), FIVE);
+    assert.deepEqual(errors, []);
     assert.deepEqual(await draft.evaluate(() => {
       dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true }));
       const retained = globalThis.__tools.size;

@@ -37,4 +37,9 @@ const ready = activate().catch((error) => {
   // must therefore leave the page exactly as it was, so it is reported and never rethrown.
   console.warn("Superbee documentation agent tools did not activate:", error);
 });
-globalThis.toolManager?.waitForToolsUntil?.(ready);
+try {
+  globalThis.toolManager?.waitForToolsUntil?.(ready);
+} catch {
+  // A host may have closed its readiness window. Registration can still finish.
+  console.warn("The browser declined to wait for documentation tools.");
+}
