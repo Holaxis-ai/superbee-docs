@@ -27,7 +27,7 @@ async function fixture(t) {
   const root = await mkdtemp(path.join(os.tmpdir(), "docs-conductor-"));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(path.join(root, ".superbee/releases"), { recursive: true });
-  await cp("scripts", path.join(root, "scripts"), { recursive: true });
+  await cp("scripts", path.join(root, "scripts"), { recursive: true, filter: file => path.basename(file) !== "node_modules" });
   await mkdir(path.join(root, ".github/workflows"), { recursive: true });
   await cp(".github/workflows/check.yml", path.join(root, ".github/workflows/check.yml"));
   await writeFile(path.join(root, ".gitignore"), ".tmp/\nnode_modules\n.deps/\ndist/\ndeploy/\n");
@@ -140,6 +140,10 @@ test("apply resumes after interruption, then verification reuses only exact chec
   assert.equal((await read(path.join(f.state, "receipt.json"))).pending, undefined);
   assert.equal((await conduct("check", f.options, f.dependencies)).reused, false);
   assert.equal((await conduct("check", f.options, f.dependencies)).reused, true);
+  const installed = path.join(f.root, "scripts/hosted-export/node_modules");
+  await mkdir(installed, { recursive: true });
+  await writeFile(path.join(installed, "client"), "changed installed client");
+  assert.equal((await conduct("check", f.options, f.dependencies)).reused, false);
   await mkdir(path.join(f.root, "dist"));
   await writeFile(path.join(f.root, "dist/index.html"), "changed ignored output");
   assert.equal((await conduct("check", f.options, f.dependencies)).reused, false);

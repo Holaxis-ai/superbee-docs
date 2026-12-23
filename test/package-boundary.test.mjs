@@ -17,7 +17,8 @@ test("consumer uses only public published package surfaces and nested versioned 
     json("wrangler.jsonc"),
     readFile("scripts/documentation-outputs.mjs", "utf8"),
   ]);
-  assert.equal(consumer.workspaces, undefined);
+  const workspace = "scripts/hosted-export";
+  assert.deepEqual(consumer.workspaces, [workspace]);
   const release = await releaseFixture();
   // The production hostname is owned by this account after the zone migration.
   assert.equal(wrangler.account_id, "454536c8fb003eaa679b986bd11dfe49");
@@ -29,8 +30,7 @@ test("consumer uses only public published package surfaces and nested versioned 
     "@superbee/agent-operations",
     // The assistant's runtime, a restricted optional peer of portal-cloudflare's assistant option.
     "@superbee/assistant-runtime",
-    // The hosted export's client (hosted-client, hosted-client/node, portable-export), and the
-    // single core the overrides give recipe-studio.
+    // Recipe Studio and the documentation build use the root Core.
     "@superbee/core",
     "@superbee/docs-mkdocs",
     "@superbee/docs-projection",
@@ -87,8 +87,11 @@ test("consumer uses only public published package surfaces and nested versioned 
   assert.match(import.meta.resolve("@superbee/portal-cloudflare/static-assets"), /\/node_modules\/@superbee\/portal-cloudflare\//);
   assert.match(import.meta.resolve("@superbee/portal-cloudflare/reconcile"), /\/node_modules\/@superbee\/portal-cloudflare\//);
   assert.match(import.meta.resolve("@superbee/portal"), /\/node_modules\/@superbee\/portal\//);
-  for (const surface of ["hosted-client", "hosted-client/node", "portable-export"]) {
-    assert.match(import.meta.resolve(`@superbee/core/${surface}`), /\/node_modules\/@superbee\/core\//, surface);
+  const { dependencies } = await json(`${workspace}/package.json`);
+  assert.match(dependencies["@superbee/cli"], exact);
+  assert.equal(dependencies["@superbee/core"], dependencies["@superbee/cli"]);
+  for (const [name, version] of Object.entries(dependencies)) {
+    assert.equal(lock.packages[`${workspace}/node_modules/${name}`]?.version, version);
   }
   // The fixed forwarder this site contributes and the descriptors its tool list is built from.
   // Resolved through their own subpath exports so a package that stopped publishing either is

@@ -18,13 +18,16 @@ import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFile, cp, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import {
+  EXPORT_WINDOW_MS,
+  ExportArchiveError,
   HostedCarrierError,
+  HostedExportError,
   HostedRouteNotServed,
   isMalformedAnswer,
+  publicationExportOwners,
   RemoteError,
-} from "@superbee/core/hosted-client";
-import { EXPORT_WINDOW_MS, ExportArchiveError, HostedExportError } from "@superbee/core/hosted-client/node";
-import { prepareHostedCheckoutV1, siteHostedExportOwnersV1 } from "@superbee/portal/release/v1";
+} from "./hosted-export/client.mjs";
+import { prepareHostedCheckoutV1 } from "@superbee/portal/release/v1";
 import { HOSTED_CONTENT } from "./hosted-config.mjs";
 export { HOSTED_CONTENT };
 import { randomBytes } from "node:crypto";
@@ -124,7 +127,7 @@ async function exportThroughLibrary({ to, env }) {
   const target = path.resolve(to);
   const inside = path.relative(BUNDLE_PATH, target);
   if (inside !== ".." && !inside.startsWith(`..${path.sep}`) && !path.isAbsolute(inside)) fail(`${to} is inside ${BUNDLE_PATH}; export to a folder outside the bundle`);
-  const owners = await siteHostedExportOwnersV1(ROOT);
+  const owners = await publicationExportOwners();
   try {
     const install = await prepareHostedCheckoutV1(target, owners);
     const verified = await owners.download({

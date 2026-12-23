@@ -6,8 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { mock } from "node:test";
 
-import { HostedCarrierError } from "@superbee/core/hosted-client";
-import { ExportArchiveError, HostedExportError } from "@superbee/core/hosted-client/node";
+import { HostedCarrierError, ExportArchiveError, HostedExportError } from "../scripts/hosted-export/client.mjs";
 
 import {
   BASELINE_PATH,
