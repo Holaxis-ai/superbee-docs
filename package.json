@@ -2,6 +2,7 @@
   "name": "superbee-docs",
   "version": "0.0.0",
   "private": true,
+  "workspaces": ["scripts/hosted-export"],
   "type": "module",
   "description": "Public, source-grounded documentation for Superbee.",
   "engines": {
@@ -59,7 +60,7 @@
     "@superbee/docs-mkdocs": "0.2.2",
     "@superbee/docs-projection": "0.2.10",
     "@superbee/docs-tooling": "0.2.9",
-    "@superbee/portal": "0.2.45",
+    "@superbee/portal": "0.2.46",
     "@superbee/portal-cloudflare": "0.2.21",
     "@superbee/portal-docs": "0.2.19",
     "@superbee/portal-webmcp": "1.0.1",

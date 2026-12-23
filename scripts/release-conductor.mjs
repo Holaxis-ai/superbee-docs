@@ -121,7 +121,7 @@ async function executionFiles(root) {
     else if (stat.isFile()) digest.update(hash(await readFile(path.join(root, file))));
   }
   // Reuse is earned by actual installed inputs and generated outputs, not just an unchanged lockfile.
-  for (const file of ["node_modules", ".deps", "dist", "deploy", ".tmp/mkdocs"]) await visit(file);
+  for (const file of ["node_modules", "scripts/hosted-export/node_modules", ".deps", "dist", "deploy", ".tmp/mkdocs"]) await visit(file);
   return externalLink ? null : digest.digest("hex");
 }
 export function assertReview(packet, manifest, review) {

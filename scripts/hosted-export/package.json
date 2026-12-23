@@ -1,0 +1,10 @@
+{
+  "name": "docs-hosted-export",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@superbee/cli": "0.4.12-pre.18",
+    "@superbee/core": "0.4.12-pre.18"
+  }
+}

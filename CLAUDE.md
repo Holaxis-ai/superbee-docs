@@ -57,7 +57,9 @@ bundle, never into a hosted writer checkout.
 - Production's acquire and ask-source jobs call one fixed environment-bound reusable workload leaf.
   Both request the same complete Docs Read + Site intent through the public temporary
   `superbee@0.4.4-pre.13` CLI, with lifecycle scripts disabled and pinned package/binary digests.
-  Portal loads the installed Hosted client and Core verifier together. Docs checks its own
+  Portal loads the paired CLI client and Core verifier from the private
+  `scripts/hosted-export` workspace. Keep their exact versions together and separate from the
+  renderer and reader pins. Docs checks its own
   path and receipt policy before placing the export. Ask source runs without the npm graph.
   The leaf uses the resolved workload app identity, not `DOCS_HOSTED_APP_ID`. A pending request
   starts no child: a workspace administrator approves the supported Read + Site replacement,
